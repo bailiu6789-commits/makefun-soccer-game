@@ -16,7 +16,7 @@ export const SKIN_CATALOG = {
     { id: 'aurora', en: 'Aurora Cyber', zh: '极光幻影', cost: 2, cur: 'gems', preview: '#14b8a6,#7c3aed', override: { jersey: '#14b8a6', sash: '#7c3aed', shorts: '#0f172a', socks: '#5eead4', numberColor: '#ffffff' } },
   ],
   stadium: [
-    { id: 'night', en: 'Floodlight Night', zh: '经典夜场', cost: 0, cur: 'coins', preview: '#0f2035,#1d7e3d', skyTop: '#07111e', skyMid: '#0f2035', turfA: '#1d7e3d', turfB: '#26944b', apron: '#14532d', beam: 'rgba(255,250,210,' },
+    { id: 'night', en: 'Floodlight Night', zh: '经典夜场', cost: 0, cur: 'coins', preview: '#0f2035,#146630', skyTop: '#060e19', skyMid: '#0e1f33', turfA: '#146630', turfB: '#1d7f3e', apron: '#0c3f20', beam: 'rgba(255,246,214,' },
     { id: 'sunset', en: 'Golden Sunset', zh: '落日黄昏', cost: 150, cur: 'coins', preview: '#7c2d12,#2b7a3d', skyTop: '#240f1d', skyMid: '#6b2737', turfA: '#23783b', turfB: '#2d8f46', apron: '#1a4f2c', beam: 'rgba(254,202,120,' },
     { id: 'frost', en: 'Arctic Frost', zh: '极地雪夜', cost: 220, cur: 'coins', preview: '#0c2d48,#1b6e58', skyTop: '#061529', skyMid: '#0e3554', turfA: '#196e52', turfB: '#208563', apron: '#10473a', beam: 'rgba(186,242,255,' },
   ],

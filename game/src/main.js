@@ -1,24 +1,21 @@
-// FLOODLIGHT CUP — Fixed-timestep 60fps loop wiring 2.5D broadcast camera, input, audio, match engine, and renderers.
+// FLOODLIGHT CUP 3D — Fixed-timestep 60fps loop wiring Three.js 3D stadium, input, audio, shop, and HUD.
 import { StadiumAudio } from './audio.js';
-import { createBroadcastCamera, updateCamera } from './camera.js';
-import { PHYSICS, STAGE, TOURNAMENT_ROUNDS } from './config.js';
-import { renderDockedMinimap, renderEntities } from './entityRenderer.js';
+import { PHYSICS, TOURNAMENT_ROUNDS } from './config.js';
 import { MatchHud } from './hud.js';
 import { InputController } from './input.js';
 import { MatchEngine, PHASE_TITLE } from './match.js';
-import { PitchRenderer } from './pitchRenderer.js';
+import { renderDockedMinimap } from './minimap.js';
+import { StadiumRenderer3D } from './renderer3d.js';
 import { awardMatchRewards, getActiveCosmetics, getUpgradeBonuses, loadLockerState } from './shop.js';
 import { readShotParam, stageScreenshot } from './shots.js';
 
 const canvas = document.getElementById('pitch-canvas');
-const ctx = canvas.getContext('2d');
 const minimapCanvas = document.getElementById('minimap-canvas');
 const minimapCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
 
-const camera = createBroadcastCamera();
+const renderer3d = new StadiumRenderer3D(canvas);
 const audio = new StadiumAudio();
-const pitchRenderer = new PitchRenderer();
-const input = new InputController(canvas, camera);
+const input = new InputController(canvas, (sx, sy) => renderer3d.unprojectScreen(sx, sy));
 const locker = loadLockerState();
 const match = new MatchEngine(7);
 match.goalFx = getActiveCosmetics(locker).fx;
@@ -37,7 +34,7 @@ const hud = new MatchHud({
     match.goalFx = getActiveCosmetics(locker).fx;
     match.homeBonuses = getUpgradeBonuses(locker);
     hud.sync(match);
-    renderFrame();
+    renderFrame(0.016);
   },
   onStartMatch(cfg) {
     audio.unlock();
@@ -83,32 +80,14 @@ function handleMatchEvents(events) {
   }
 }
 
-function renderFrame() {
+function renderFrame(dt = 1 / 60) {
   const cosmetics = getActiveCosmetics(locker);
-  ctx.save();
-  ctx.clearRect(0, 0, STAGE.width, STAGE.height);
-
-  if (camera.zoom > 1.001) {
-    ctx.translate(STAGE.width * 0.5, STAGE.height * 0.5);
-    ctx.scale(camera.zoom, camera.zoom);
-    ctx.translate(-camera.focusX, -camera.focusY);
-  }
-  if (camera.shakeX !== 0 || camera.shakeY !== 0) {
-    ctx.translate(camera.shakeX, camera.shakeY);
-  }
-
-  pitchRenderer.drawBackground(ctx, camera, match, cosmetics);
-  pitchRenderer.drawGoalsBack(ctx, camera, match);
-  renderEntities(ctx, camera, match, cosmetics);
-  pitchRenderer.drawGoalsFrontAndFloodlights(ctx, camera, match);
-  ctx.restore();
-
+  renderer3d.render(match, cosmetics, dt);
   if (minimapCtx) {
     renderDockedMinimap(minimapCtx, minimapCanvas.width, minimapCanvas.height, match);
   }
 }
 
-// Check for deterministic screenshot mode (?shot=action|goal|title|fulltime)
 const { shot, seed } = readShotParam();
 if (shot) {
   locker.equipped = { ball: 'classic', kit: 'club', stadium: 'night', fx: 'confetti' };
@@ -117,11 +96,14 @@ if (shot) {
   stageScreenshot(shot, match, seed);
   hud.sync(match);
   hud.syncShopButtons();
-  renderFrame();
+  // Set camera smoothly for screenshot framing (keep both goals framed on goal shot too!)
+  renderer3d.camPos.set(0, 69, 108);
+  renderer3d.camLook.set(0, -1, -2);
+  renderFrame(0);
 } else {
   hud.sync(match);
   hud.syncShopButtons();
-  renderFrame();
+  renderFrame(0.016);
 
   let lastTime = performance.now();
   let accumulator = 0;
@@ -140,7 +122,6 @@ if (shot) {
         const sampled = input.sample(match.getControlledPlayer());
         const events = match.step(PHYSICS.step, sampled);
         handleMatchEvents(events);
-        updateCamera(camera, match, PHYSICS.step);
         accumulator -= PHYSICS.step;
         steps += 1;
       }
@@ -153,9 +134,9 @@ if (shot) {
         prevStateKey = stateKey;
       }
 
-      renderFrame();
+      renderFrame(dt);
     } catch (err) {
-      console.error('FLOODLIGHT CUP frame error:', err);
+      console.error('FLOODLIGHT CUP 3D frame error:', err);
     }
     requestAnimationFrame(frame);
   }

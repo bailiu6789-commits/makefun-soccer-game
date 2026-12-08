@@ -339,7 +339,7 @@ export class MatchHud {
       ? '<span class="key-hint"><kbd>WASD</kbd> 移动</span><span class="key-hint"><kbd>SPACE</kbd> 传球</span><span class="key-hint"><kbd>X</kbd> 射门</span><span class="key-hint"><kbd>C</kbd> 冲刺</span><span class="key-hint"><kbd>1-3</kbd> 战术</span>'
       : '<span class="key-hint"><kbd>WASD</kbd> Move</span><span class="key-hint"><kbd>SPACE</kbd> Pass</span><span class="key-hint"><kbd>X</kbd> Shot</span><span class="key-hint"><kbd>C</kbd> Sprint</span><span class="key-hint"><kbd>1-3</kbd> Tactics</span>');
 
-    set('lbl-title-badge', zh ? '2.5D 转播视角夜场足球' : '2.5D BROADCAST STADIUM SOCCER');
+    set('lbl-title-badge', zh ? '3D 转播视角夜场足球' : '3D WEBGL STADIUM SOCCER');
     set('lbl-title-bracket', zh ? '杯赛签表：八强 → 半决赛 → 决赛' : 'CUP BRACKET: QF → SF → FINAL');
     setHtml('lbl-game-title', zh ? '泛光灯 <span>杯赛</span>' : 'FLOODLIGHT <span>CUP</span>');
     set('lbl-game-sub', zh ? '连续短传触发连传加成，实时切换高压逼抢阵线，起脚轰出弧线电梯球洞穿 3D 球网。' : 'Chain passing triangles for Flow Boosts, switch pressing lines on the fly, and bend rising strikes into billowing 3D nets.');

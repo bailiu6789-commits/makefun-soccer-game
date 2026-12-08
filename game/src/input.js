@@ -1,11 +1,10 @@
-// FLOODLIGHT CUP — Keyboard, tactical mentality hotkeys (1/2/3), and perspective-aware mouse controller.
-import { unprojectScreen } from './camera.js';
+// FLOODLIGHT CUP 3D — Keyboard, tactical mentality hotkeys (1/2/3), and 3D raycast mouse controller.
 import { STAGE } from './config.js';
 
 export class InputController {
-  constructor(canvas, camera) {
+  constructor(canvas, unprojectFn) {
     this.canvas = canvas;
-    this.camera = camera;
+    this.unprojectFn = unprojectFn;
     this.keys = new Set();
     this.passQueued = false;
     this.tackleQueued = false;
@@ -90,7 +89,7 @@ export class InputController {
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveY += 1;
 
     if (moveX === 0 && moveY === 0 && this.mouseActive && controlledPlayer) {
-      const worldTarget = unprojectScreen(this.camera, this.mouseScreenX, this.mouseScreenY);
+      const worldTarget = this.unprojectFn(this.mouseScreenX, this.mouseScreenY);
       const dx = worldTarget.x - controlledPlayer.x;
       const dy = worldTarget.y - controlledPlayer.y;
       const dist = Math.hypot(dx, dy);
