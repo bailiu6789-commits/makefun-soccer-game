@@ -454,6 +454,26 @@ kbd {
   border-radius: 3px;
 }
 
+.goal-cam-pill {
+  position: absolute;
+  top: 66px;
+  right: 18px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 6px;
+  background: rgba(185, 28, 28, 0.92);
+  border: 1px solid #fecaca;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  z-index: 20;
+  pointer-events: none;
+}
+
 /* Broadcast Lower-Third Goal Celebration Bar */
 .goal-banner {
   position: absolute;

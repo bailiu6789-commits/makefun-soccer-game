@@ -32,6 +32,7 @@ export class MatchEngine {
     this.phaseTimer = 0;
     this.crowdExcitement = 0.28;
     this.screenShake = 0;
+    this.hitstopTimer = 0;
 
     this.score = { home: 0, away: 0 };
     this.stats = this.createEmptyStats();
@@ -39,6 +40,7 @@ export class MatchEngine {
     this.lastShotKmh = 0;
     this.passChain = { team: 'home', count: 0 };
     this.passHistory = [];
+    this.shockwaves = [];
     this.particles = [];
     this.confetti = [];
     this.flares = [];
@@ -155,6 +157,7 @@ export class MatchEngine {
     this.lastShotKmh = 0;
     this.passChain = { team: 'home', count: 0 };
     this.passHistory = [];
+    this.shockwaves = [];
     this.particles = [];
     this.confetti = [];
     this.flares = [];
@@ -309,6 +312,8 @@ export class MatchEngine {
     }
 
     this.spawnParticles(this.ball.x, this.ball.y, 14, '#fde047', 175, 0.36, 'spark');
+    this.shockwaves.push({ x: this.ball.x, y: this.ball.y, z: 10, radius: 10, maxRadius: 58, life: 0.28, maxLife: 0.28, color: '#fde047' });
+    if (clampedCharge > 0.55) this.hitstopTimer = 0.04;
 
     kickBall(this.ball, {
       vx: dx * speed,
@@ -408,6 +413,10 @@ export class MatchEngine {
   step(dt, input) {
     this.events.length = 0;
     this.elapsed += dt;
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      return this.events;
+    }
     this.crowdExcitement = Math.max(0.2, this.crowdExcitement - dt * 0.2);
     this.screenShake = Math.max(0, this.screenShake - dt * 26);
 
@@ -416,6 +425,7 @@ export class MatchEngine {
     }
 
     stepGoalNets(this.nets, dt);
+    this.stepShockwaves(dt);
     this.stepParticles(dt);
     this.stepConfetti(dt);
     this.stepFlares(dt);
@@ -547,6 +557,7 @@ export class MatchEngine {
     p.tackleCooldown = PHYSICS.tackleCooldown;
     p.stamina = Math.max(0, p.stamina - PHYSICS.staminaDrainTackle);
     this.spawnParticles(p.x, p.y + 8, 12, '#86efac', 105, 0.38, 'turf');
+    this.shockwaves.push({ x: p.x, y: p.y, z: 2, radius: 8, maxRadius: 42, life: 0.24, maxLife: 0.24, color: '#86efac' });
   }
 
   integratePlayerMotion(p, moveX, moveY, sprint, dt, speedScale, staminaMult = 1.0) {
@@ -697,6 +708,15 @@ export class MatchEngine {
         }
         return;
       }
+    }
+  }
+
+  stepShockwaves(dt) {
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      const sw = this.shockwaves[i];
+      sw.life -= dt;
+      sw.radius = sw.maxRadius * (1 - Math.max(0, sw.life / sw.maxLife));
+      if (sw.life <= 0) this.shockwaves.splice(i, 1);
     }
   }
 

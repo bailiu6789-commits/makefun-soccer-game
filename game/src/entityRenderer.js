@@ -5,6 +5,7 @@ import { PHASE_FULLTIME, PHASE_GOAL, PHASE_TITLE } from './match.js';
 
 export function renderEntities(ctx, cam, match) {
   drawTacticalOverlays(ctx, cam, match);
+  drawShockwaves(ctx, cam, match.shockwaves);
   drawParticles(ctx, cam, match.particles);
   drawBallTrail(ctx, cam, match.ball);
 
@@ -557,6 +558,22 @@ function drawBall3D(ctx, cam, ball) {
   }
   ctx.restore();
 
+  ctx.restore();
+}
+
+function drawShockwaves(ctx, cam, shockwaves) {
+  if (!shockwaves || shockwaves.length === 0) return;
+  ctx.save();
+  for (const sw of shockwaves) {
+    const sp = projectPoint(cam, sw.x, sw.y, sw.z ?? 6);
+    const alpha = Math.max(0, Math.min(1, sw.life / (sw.maxLife || 0.25)));
+    ctx.globalAlpha = alpha * 0.85;
+    ctx.strokeStyle = sw.color;
+    ctx.lineWidth = 3.2 * alpha + 1;
+    ctx.beginPath();
+    ctx.ellipse(sp.x, sp.y, sw.radius * sp.scale, sw.radius * sp.scale * 0.62, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 

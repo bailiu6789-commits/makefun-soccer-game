@@ -183,6 +183,7 @@ export function stageScreenshot(shotName, match, seed = 7) {
     triggerNetRipple(match.nets, 'right', match.ball.y, 1.85);
     match.nets.right.ripple = 1.12;
     match.spawnParticles(922, 452, 16, '#fde047', 135, 0.35, 'spark');
+    match.shockwaves.push({ x: 922, y: 452, z: 10, radius: 34, maxRadius: 56, life: 0.16, maxLife: 0.28, color: '#fde047' });
     match.triggerGoal('home');
     return;
   }

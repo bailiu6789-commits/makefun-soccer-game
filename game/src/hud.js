@@ -35,6 +35,7 @@ export class MatchHud {
       possAway: document.getElementById('hud-poss-away'),
       possBar: document.getElementById('hud-poss-bar'),
       goalBanner: document.getElementById('goal-banner'),
+      goalCamPill: document.getElementById('goal-cam-pill'),
       goalTeam: document.getElementById('goal-team-label'),
       goalScorer: document.getElementById('goal-scorer-label'),
       titleOverlay: document.getElementById('title-overlay'),
@@ -231,8 +232,10 @@ export class MatchHud {
       const chainPrefix = match.passChain && match.passChain.count >= 3 ? `${match.passChain.count}-PASS MOVE • ` : '';
       this.el.goalScorer.textContent = `${match.lastGoal.scorerName} • ${match.lastGoal.minute}' • ${chainPrefix}${match.lastGoal.speedKmh} KM/H TOP CORNER`;
       this.el.goalBanner.classList.remove('hidden');
+      if (this.el.goalCamPill) this.el.goalCamPill.classList.remove('hidden');
     } else {
       this.el.goalBanner.classList.add('hidden');
+      if (this.el.goalCamPill) this.el.goalCamPill.classList.add('hidden');
     }
 
     this.el.titleOverlay.classList.toggle('hidden', match.phase !== PHASE_TITLE);
