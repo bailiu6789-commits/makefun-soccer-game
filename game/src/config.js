@@ -64,11 +64,11 @@ export const TEAMS = {
     keeper: '#22d3ee',
     numberColor: '#111827',
     roster: [
-      { num: 1, name: 'OKAFOR', role: 'GK' },
-      { num: 4, name: 'KOVACS', role: 'DEF' },
-      { num: 8, name: 'SOLIS', role: 'MID' },
-      { num: 11, name: 'BENTO', role: 'WING' },
-      { num: 9, name: 'VARGA', role: 'FWD' },
+      { num: 1, name: 'OKAFOR', role: 'GK', skin: '#8d5524', hair: '#111827' },
+      { num: 4, name: 'KOVACS', role: 'DEF', skin: '#f1c27d', hair: '#451a03' },
+      { num: 8, name: 'SOLIS', role: 'MID', skin: '#e0ac69', hair: '#1e293b' },
+      { num: 11, name: 'BENTO', role: 'WING', skin: '#c68642', hair: '#0f172a' },
+      { num: 9, name: 'VARGA', role: 'FWD', skin: '#f5cfa0', hair: '#b45309' },
     ],
   },
   away: {
@@ -81,11 +81,11 @@ export const TEAMS = {
     keeper: '#fb7185',
     numberColor: '#ffffff',
     roster: [
-      { num: 1, name: 'HALDOR', role: 'GK' },
-      { num: 5, name: 'MOREL', role: 'DEF' },
-      { num: 6, name: 'SATO', role: 'MID' },
-      { num: 7, name: 'NDIAYE', role: 'WING' },
-      { num: 10, name: 'REYES', role: 'FWD' },
+      { num: 1, name: 'HALDOR', role: 'GK', skin: '#f5cfa0', hair: '#d97706' },
+      { num: 5, name: 'MOREL', role: 'DEF', skin: '#e0ac69', hair: '#1e293b' },
+      { num: 6, name: 'SATO', role: 'MID', skin: '#f1c27d', hair: '#0f172a' },
+      { num: 7, name: 'NDIAYE', role: 'WING', skin: '#8d5524', hair: '#111827' },
+      { num: 10, name: 'REYES', role: 'FWD', skin: '#c68642', hair: '#3b2f2f' },
     ],
   },
 };
@@ -116,6 +116,12 @@ export const DIFFICULTIES = {
     shotSkill: 0.96,
   },
 };
+
+export const TOURNAMENT_ROUNDS = [
+  { id: 0, label: 'QUARTERFINAL', opponent: 'IRONPORT SC', code: 'IRP', diff: 'club' },
+  { id: 1, label: 'SEMIFINAL', opponent: 'VALE UNITED', code: 'VAL', diff: 'continental' },
+  { id: 2, label: 'CUP FINAL', opponent: 'NORTHSTAR XI', code: 'NST', diff: 'worldcup' },
+];
 
 export function createSeededRandom(seed = 7) {
   let state = (seed >>> 0) || 1;

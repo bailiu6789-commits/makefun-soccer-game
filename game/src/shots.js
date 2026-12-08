@@ -45,10 +45,14 @@ export function stageScreenshot(shotName, match, seed = 7) {
     for (let i = 0; i < 160; i++) match.step(PHYSICS.step, NEUTRAL_INPUT);
     match.phase = PHASE_PLAY;
     match.demoMode = false;
+    match.cupMode = true;
+    match.cupRound = 1;
     match.score = { home: 2, away: 1 };
     match.matchClock = 67.4;
     match.stats.possessionTicks = { home: 58, away: 42 };
-    match.crowdExcitement = 0.62;
+    match.stats.xg = { home: 1.84, away: 0.92 };
+    match.lastShotKmh = 109;
+    match.crowdExcitement = 0.68;
 
     // Stage crisp attacking triangle in the opponent's half with passing lane & shot charge
     const setPlayer = (id, x, y, facing, stamina = 82) => {
@@ -92,16 +96,21 @@ export function stageScreenshot(shotName, match, seed = 7) {
       ];
       match.passTargetId = winger.id;
       striker.chargingShot = true;
-      striker.shotCharge = 0.68;
+      striker.shotCharge = 0.72;
+      match.spawnParticles(striker.x - 10, striker.y + 12, 8, '#a7f3d0', 55, 0.35, 'turf');
     }
     return;
   }
 
   if (shotName === 'goal') {
     for (let i = 0; i < 120; i++) match.step(PHYSICS.step, NEUTRAL_INPUT);
+    match.cupMode = true;
+    match.cupRound = 1;
     match.score = { home: 2, away: 1 };
     match.matchClock = 74.3;
     match.stats.possessionTicks = { home: 57, away: 43 };
+    match.stats.xg = { home: 2.18, away: 0.96 };
+    match.lastShotKmh = 114;
 
     const striker = match.players.find((p) => p.id === 'home-4');
     const keeper = match.players.find((p) => p.id === 'away-0');
@@ -149,25 +158,31 @@ export function stageScreenshot(shotName, match, seed = 7) {
       const tz = Math.sin(t * Math.PI * 0.85) * 32;
       match.ball.trail.push({ x: tx, y: ty, z: tz, shot: true, age: (1 - t) * 0.36 });
     }
-    triggerNetRipple(match.nets, 'right', match.ball.y, 1.55);
-    match.nets.right.ripple = 0.92;
+    triggerNetRipple(match.nets, 'right', match.ball.y, 1.65);
+    match.nets.right.ripple = 0.96;
+    match.spawnParticles(striker ? striker.x + 14 : 932, striker ? striker.y : 448, 14, '#fde047', 120, 0.35, 'spark');
     match.triggerGoal('home');
+    match.cameraZoom = 1.0;
     return;
   }
 
   if (shotName === 'fulltime') {
     for (let i = 0; i < 200; i++) match.step(PHYSICS.step, NEUTRAL_INPUT);
     match.phase = PHASE_FULLTIME;
+    match.cupMode = true;
+    match.cupRound = 1;
     match.matchClock = match.durationSeconds;
     match.score = { home: 3, away: 2 };
     match.stats = {
       possessionTicks: { home: 56, away: 44 },
       shots: { home: 11, away: 8 },
       shotsOnTarget: { home: 7, away: 5 },
+      xg: { home: 2.42, away: 1.38 },
       passesAttempted: { home: 44, away: 38 },
       passesCompleted: { home: 37, away: 29 },
       tacklesWon: { home: 9, away: 6 },
     };
+    match.lastShotKmh = 114;
     const varga = match.players.find((p) => p.id === 'home-4');
     if (varga) varga.goals = 2;
     match.crowdExcitement = 0.78;

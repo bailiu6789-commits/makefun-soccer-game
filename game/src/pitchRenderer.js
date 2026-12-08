@@ -77,12 +77,39 @@ export class PitchRenderer {
     ctx.fillStyle = '#175d31';
     ctx.fillRect(PITCH.left - 24, PITCH.top - 16, PITCH.width + 48, PITCH.height + 32);
 
-    // Alternating vertical mowed emerald pitch stripes
+    // Alternating vertical mowed emerald pitch stripes + subtle horizontal cross-cut sheen
     const stripes = 14;
     const stripeW = PITCH.width / stripes;
     for (let i = 0; i < stripes; i++) {
-      ctx.fillStyle = i % 2 === 0 ? '#1f7c3e' : '#258c47';
+      ctx.fillStyle = i % 2 === 0 ? '#1d783c' : '#248c47';
       ctx.fillRect(PITCH.left + i * stripeW, PITCH.top, stripeW + 0.6, PITCH.height);
+    }
+
+    // Subtle horizontal cross-mow bands for rich stadium turf depth
+    const hBands = 6;
+    const bandH = PITCH.height / hBands;
+    for (let j = 0; j < hBands; j++) {
+      if (j % 2 === 0) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
+        ctx.fillRect(PITCH.left, PITCH.top + j * bandH, PITCH.width, bandH);
+      }
+    }
+
+    // Subtle penalty-area mowing highlight & authentic goalmouth turf wear
+    const penTop = PITCH.centerY - PITCH.penaltyHeight / 2;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.028)';
+    ctx.fillRect(PITCH.left, penTop, PITCH.penaltyWidth, PITCH.penaltyHeight);
+    ctx.fillRect(PITCH.right - PITCH.penaltyWidth, penTop, PITCH.penaltyWidth, PITCH.penaltyHeight);
+
+    for (const gx of [PITCH.left + 18, PITCH.right - 18]) {
+      const wear = ctx.createRadialGradient(gx, PITCH.centerY, 4, gx, PITCH.centerY, 44);
+      wear.addColorStop(0, 'rgba(138, 114, 72, 0.28)');
+      wear.addColorStop(0.6, 'rgba(120, 108, 66, 0.12)');
+      wear.addColorStop(1, 'rgba(120, 108, 66, 0)');
+      ctx.fillStyle = wear;
+      ctx.beginPath();
+      ctx.ellipse(gx, PITCH.centerY, 26, 48, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // Subtle procedural grass grain for tactile turf texture
@@ -265,19 +292,27 @@ export class PitchRenderer {
     ];
     ctx.save();
     for (const c of corners) {
-      const wave = Math.sin(elapsed * 6 + c.x) * 2.5;
-      ctx.strokeStyle = '#f8fafc';
+      const wave = Math.sin(elapsed * 6.5 + c.x) * 3.0;
+      // Pole ground shadow
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.32)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(c.x, c.y);
-      ctx.lineTo(c.x, c.y - 16);
+      ctx.lineTo(c.x + 10, c.y + 6);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y);
+      ctx.lineTo(c.x, c.y - 18);
       ctx.stroke();
 
       ctx.fillStyle = '#f5b700';
       ctx.beginPath();
-      ctx.moveTo(c.x, c.y - 16);
-      ctx.lineTo(c.x + 10, c.y - 13 + wave);
-      ctx.lineTo(c.x, c.y - 10);
+      ctx.moveTo(c.x, c.y - 18);
+      ctx.lineTo(c.x + 12, c.y - 14.5 + wave);
+      ctx.lineTo(c.x, c.y - 10.5);
       ctx.closePath();
       ctx.fill();
     }
@@ -371,21 +406,41 @@ export class PitchRenderer {
 
   drawFloodlightBeams(ctx, excitement) {
     const towers = [
-      { x: 24, y: 24 },
-      { x: STAGE.width - 24, y: 24 },
-      { x: 24, y: STAGE.height - 24 },
-      { x: STAGE.width - 24, y: STAGE.height - 24 },
+      { x: 24, y: 24, tx: 420, ty: 295 },
+      { x: STAGE.width - 24, y: 24, tx: STAGE.width - 420, ty: 295 },
+      { x: 24, y: STAGE.height - 24, tx: 420, ty: STAGE.height - 295 },
+      { x: STAGE.width - 24, y: STAGE.height - 24, tx: STAGE.width - 420, ty: STAGE.height - 295 },
     ];
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
-    const intensity = 0.085 + excitement * 0.045;
+    const intensity = 0.095 + excitement * 0.05;
     for (const t of towers) {
-      const grad = ctx.createRadialGradient(t.x, t.y, 10, t.x, t.y, 440);
-      grad.addColorStop(0, `rgba(255, 250, 224, ${intensity * 2.0})`);
-      grad.addColorStop(0.35, `rgba(196, 232, 255, ${intensity * 0.7})`);
+      // Soft radial corner glow
+      const grad = ctx.createRadialGradient(t.x, t.y, 12, t.x, t.y, 460);
+      grad.addColorStop(0, `rgba(255, 252, 228, ${intensity * 2.1})`);
+      grad.addColorStop(0.35, `rgba(196, 232, 255, ${intensity * 0.72})`);
       grad.addColorStop(1, 'rgba(196, 232, 255, 0)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, STAGE.width, STAGE.height);
+
+      // Volumetric diagonal stadium light cone sweeping onto the pitch
+      const dx = t.tx - t.x;
+      const dy = t.ty - t.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const px = (-dy / len) * 95;
+      const py = (dx / len) * 95;
+      const beamGrad = ctx.createLinearGradient(t.x, t.y, t.tx, t.ty);
+      beamGrad.addColorStop(0, `rgba(255, 250, 214, ${intensity * 1.15})`);
+      beamGrad.addColorStop(0.55, `rgba(219, 238, 255, ${intensity * 0.42})`);
+      beamGrad.addColorStop(1, 'rgba(219, 238, 255, 0)');
+
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(t.x, t.y);
+      ctx.lineTo(t.tx + px, t.ty + py);
+      ctx.lineTo(t.tx - px, t.ty - py);
+      ctx.closePath();
+      ctx.fill();
     }
     ctx.restore();
 

@@ -89,6 +89,22 @@ body {
   opacity: 0.45;
 }
 
+.hud-telemetry {
+  color: #86efac;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-speed {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(245, 183, 0, 0.2);
+  border: 1px solid rgba(245, 183, 0, 0.5);
+  color: #fde047;
+  font-size: 11px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
 .scoreboard-core {
   display: flex;
   align-items: center;
@@ -332,44 +348,52 @@ kbd {
   color: #fff;
 }
 
-/* Goal Celebration Banner */
+/* Broadcast Lower-Third Goal Celebration Bar */
 .goal-banner {
   position: absolute;
-  top: 84px;
+  bottom: 70px;
   left: 50%;
   transform: translateX(-50%);
-  text-align: center;
-  padding: 14px 44px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, rgba(15, 23, 42, 0.94), rgba(185, 28, 28, 0.92));
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 26px 10px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(9, 17, 28, 0.94), rgba(153, 27, 27, 0.92));
   border: 2px solid var(--home-primary);
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65), 0 0 32px rgba(245, 183, 0, 0.35);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.65), 0 0 28px rgba(245, 183, 0, 0.32);
   z-index: 20;
   pointer-events: none;
 }
 
-.goal-kicker {
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.22em;
-  color: #fde047;
-}
-
-.goal-headline {
-  font-size: 52px;
+.goal-tag {
+  padding: 6px 16px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #facc15, #f59e0b);
+  color: #0b1120;
+  font-size: 30px;
   font-weight: 900;
   letter-spacing: 0.08em;
   line-height: 1;
-  color: #ffffff;
-  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+}
+
+.goal-details {
+  text-align: left;
+}
+
+.goal-kicker {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  color: #fde047;
 }
 
 .goal-scorer {
-  margin-top: 4px;
-  font-size: 14px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  color: #f8fafc;
+  margin-top: 2px;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #ffffff;
 }
 
 /* Modal Overlays (Title & Full-Time) */
@@ -480,7 +504,7 @@ kbd {
 
 .selector-grid {
   display: grid;
-  grid-template-columns: 1fr 1.65fr 0.75fr;
+  grid-template-columns: 1.15fr 0.75fr 1.65fr;
   gap: 12px;
   margin-bottom: 18px;
   text-align: left;

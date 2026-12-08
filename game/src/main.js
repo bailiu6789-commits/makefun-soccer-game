@@ -29,6 +29,14 @@ const hud = new MatchHud({
     match.startMatch(Math.floor(Date.now() % 100000));
     hud.sync(match);
   },
+  onNextMatch() {
+    audio.unlock();
+    if (match.cupMode && match.score.home > match.score.away && match.cupRound < 2) {
+      match.configure({ cupRound: match.cupRound + 1 });
+    }
+    match.startMatch(Math.floor(Date.now() % 100000));
+    hud.sync(match);
+  },
   onOpenMenu() {
     match.phase = PHASE_TITLE;
     hud.sync(match);
@@ -53,6 +61,12 @@ function handleMatchEvents(events) {
 function renderFrame() {
   ctx.save();
   ctx.clearRect(0, 0, STAGE.width, STAGE.height);
+
+  if (match.cameraZoom > 1.001) {
+    ctx.translate(STAGE.width / 2, STAGE.height / 2);
+    ctx.scale(match.cameraZoom, match.cameraZoom);
+    ctx.translate(-match.cameraFocusX, -match.cameraFocusY);
+  }
 
   if (match.screenShake > 0.2) {
     const sx = (Math.sin(match.elapsed * 65) * match.screenShake) * 0.45;

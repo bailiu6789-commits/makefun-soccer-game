@@ -6,7 +6,10 @@ export class MatchHud {
   constructor(callbacks) {
     this.callbacks = callbacks;
     this.el = {
+      competition: document.getElementById('hud-competition'),
       modeLabel: document.getElementById('hud-mode-label'),
+      xgLabel: document.getElementById('hud-xg-label'),
+      shotSpeed: document.getElementById('hud-shot-speed'),
       diffLabel: document.getElementById('hud-difficulty-label'),
       homeScore: document.getElementById('hud-home-score'),
       awayScore: document.getElementById('hud-away-score'),
@@ -33,6 +36,8 @@ export class MatchHud {
       statShotsAway: document.getElementById('stat-shots-away'),
       statPassHome: document.getElementById('stat-pass-home'),
       statPassAway: document.getElementById('stat-pass-away'),
+      statXgHome: document.getElementById('stat-xg-home'),
+      statXgAway: document.getElementById('stat-xg-away'),
       statTacklesHome: document.getElementById('stat-tackles-home'),
       statTacklesAway: document.getElementById('stat-tackles-away'),
       ftMvp: document.getElementById('ft-mvp-line'),
@@ -44,6 +49,7 @@ export class MatchHud {
       btnBackMenu: document.getElementById('btn-back-menu'),
     };
 
+    this.selectedCup = true;
     this.selectedFormat = '5v5';
     this.selectedDiff = 'continental';
     this.selectedLen = 90;
@@ -52,6 +58,10 @@ export class MatchHud {
   }
 
   bindControls() {
+    this.bindSegmented('cup-selector', 'cup', (val) => {
+      this.selectedCup = val === 'cup';
+      this.callbacks.onConfigChange({ cupMode: this.selectedCup, cupRound: 0 });
+    });
     this.bindSegmented('format-selector', 'format', (val) => {
       this.selectedFormat = val;
       this.callbacks.onConfigChange({ format: val });
@@ -60,13 +70,11 @@ export class MatchHud {
       this.selectedDiff = val;
       this.callbacks.onConfigChange({ difficultyKey: val });
     });
-    this.bindSegmented('length-selector', 'len', (val) => {
-      this.selectedLen = Number(val);
-      this.callbacks.onConfigChange({ durationSeconds: Number(val) });
-    });
 
     this.el.btnKickoff.addEventListener('click', () => {
       this.callbacks.onStartMatch({
+        cupMode: this.selectedCup,
+        cupRound: 0,
         format: this.selectedFormat,
         difficultyKey: this.selectedDiff,
         durationSeconds: this.selectedLen,
@@ -76,6 +84,8 @@ export class MatchHud {
 
     this.el.btnSpectate.addEventListener('click', () => {
       this.callbacks.onStartMatch({
+        cupMode: this.selectedCup,
+        cupRound: 0,
         format: this.selectedFormat,
         difficultyKey: this.selectedDiff,
         durationSeconds: this.selectedLen,
@@ -84,12 +94,7 @@ export class MatchHud {
     });
 
     this.el.btnRematch.addEventListener('click', () => {
-      this.callbacks.onStartMatch({
-        format: this.selectedFormat,
-        difficultyKey: this.selectedDiff,
-        durationSeconds: this.selectedLen,
-        demoMode: false,
-      });
+      this.callbacks.onNextMatch();
     });
 
     this.el.btnBackMenu.addEventListener('click', () => this.callbacks.onOpenMenu());
@@ -113,7 +118,15 @@ export class MatchHud {
   }
 
   sync(match) {
+    this.el.competition.textContent = match.cupMode ? `CUP ${match.getCupRoundInfo().label}` : 'FLOODLIGHT CUP';
     this.el.modeLabel.textContent = match.format.toUpperCase();
+    this.el.xgLabel.textContent = `xG ${match.stats.xg.home.toFixed(2)} - ${match.stats.xg.away.toFixed(2)}`;
+    if (match.lastShotKmh > 0) {
+      this.el.shotSpeed.textContent = `${match.lastShotKmh} KM/H`;
+      this.el.shotSpeed.classList.remove('hidden');
+    } else {
+      this.el.shotSpeed.classList.add('hidden');
+    }
     this.el.diffLabel.textContent = (DIFFICULTIES[match.difficultyKey] ?? DIFFICULTIES.continental).label;
     this.el.homeScore.textContent = String(match.score.home);
     this.el.awayScore.textContent = String(match.score.away);
@@ -141,10 +154,10 @@ export class MatchHud {
     this.el.possAway.textContent = `${poss.away}% ${TEAMS.away.code}`;
     this.el.possBar.style.width = `${poss.home}%`;
 
-    // Goal celebration banner
+    // Goal celebration lower-third broadcast bar
     if (match.phase === PHASE_GOAL && match.lastGoal) {
       this.el.goalTeam.textContent = `${match.lastGoal.teamName} SCORES!`;
-      this.el.goalScorer.textContent = `${match.lastGoal.scorerName} • ${match.lastGoal.minute}'`;
+      this.el.goalScorer.textContent = `${match.lastGoal.scorerName} • ${match.lastGoal.minute}' • ${match.lastGoal.speedKmh} KM/H TOP CORNER`;
       this.el.goalBanner.classList.remove('hidden');
     } else {
       this.el.goalBanner.classList.add('hidden');
@@ -181,8 +194,16 @@ export class MatchHud {
 
     this.el.statPassHome.textContent = `${homePassPct}%`;
     this.el.statPassAway.textContent = `${awayPassPct}%`;
+    this.el.statXgHome.textContent = match.stats.xg.home.toFixed(2);
+    this.el.statXgAway.textContent = match.stats.xg.away.toFixed(2);
     this.el.statTacklesHome.textContent = String(match.stats.tacklesWon.home);
     this.el.statTacklesAway.textContent = String(match.stats.tacklesWon.away);
+
+    if (match.cupMode && h > a && match.cupRound < 2) {
+      this.el.btnRematch.textContent = match.cupRound === 0 ? 'ADVANCE TO SEMIFINAL' : 'PLAY CUP FINAL';
+    } else {
+      this.el.btnRematch.textContent = 'PLAY REMATCH';
+    }
 
     const mvp = [...match.players].sort((x, y) => y.goals - x.goals || (x.team === 'home' ? -1 : 1))[0];
     const teamLabel = mvp ? TEAMS[mvp.team].name : 'SOLARIS FC';

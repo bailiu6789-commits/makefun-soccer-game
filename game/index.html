@@ -17,6 +17,8 @@
         <span id="hud-competition">FLOODLIGHT CUP</span>
         <span class="hud-sep">•</span>
         <span id="hud-mode-label">5v5</span>
+        <span class="hud-sep">•</span>
+        <span id="hud-xg-label" class="hud-telemetry">xG 0.00 - 0.00</span>
       </div>
 
       <div class="scoreboard-core">
@@ -42,6 +44,7 @@
       </div>
 
       <div class="hud-pill hud-meta-right">
+        <span id="hud-shot-speed" class="hud-speed">114 KM/H</span>
         <span id="hud-difficulty-label">CONTINENTAL</span>
         <button id="btn-mute" class="icon-btn" type="button" title="Toggle Stadium Audio">SFX ON</button>
         <button id="btn-menu" class="icon-btn" type="button" title="Match Menu">MENU</button>
@@ -82,11 +85,13 @@
       </div>
     </footer>
 
-    <!-- Goal Celebration Banner -->
+    <!-- Broadcast Lower-Third Goal Celebration Bar -->
     <div id="goal-banner" class="goal-banner hidden" aria-live="assertive">
-      <div class="goal-kicker" id="goal-team-label">SOLARIS FC SCORES!</div>
-      <div class="goal-headline">GOAL!</div>
-      <div class="goal-scorer" id="goal-scorer-label">#9 VARGA • 64'</div>
+      <div class="goal-tag">GOAL!</div>
+      <div class="goal-details">
+        <div class="goal-kicker" id="goal-team-label">SOLARIS FC SCORES!</div>
+        <div class="goal-scorer" id="goal-scorer-label">#9 VARGA • 74' • 114 KM/H TOP CORNER</div>
+      </div>
     </div>
 
     <!-- Title / Kickoff Overlay -->
@@ -116,10 +121,17 @@
 
         <div class="selector-grid">
           <div class="selector-group">
+            <label>MODE</label>
+            <div class="segmented" id="cup-selector">
+              <button type="button" data-cup="cup" class="seg-btn active">CUP (QF→F)</button>
+              <button type="button" data-cup="single" class="seg-btn">QUICK</button>
+            </div>
+          </div>
+          <div class="selector-group">
             <label>FORMAT</label>
             <div class="segmented" id="format-selector">
-              <button type="button" data-format="5v5" class="seg-btn active">5v5 FULL</button>
-              <button type="button" data-format="3v3" class="seg-btn">3v3 TURBO</button>
+              <button type="button" data-format="5v5" class="seg-btn active">5v5</button>
+              <button type="button" data-format="3v3" class="seg-btn">3v3</button>
             </div>
           </div>
           <div class="selector-group">
@@ -128,13 +140,6 @@
               <button type="button" data-diff="club" class="seg-btn">CLUB</button>
               <button type="button" data-diff="continental" class="seg-btn active">CONTINENTAL</button>
               <button type="button" data-diff="worldcup" class="seg-btn">WORLD CUP</button>
-            </div>
-          </div>
-          <div class="selector-group">
-            <label>MATCH LENGTH</label>
-            <div class="segmented" id="length-selector">
-              <button type="button" data-len="90" class="seg-btn active">90s</button>
-              <button type="button" data-len="150" class="seg-btn">2:30</button>
             </div>
           </div>
         </div>
@@ -192,6 +197,11 @@
             <span id="stat-pass-home" class="stat-val home-val">84%</span>
             <span class="stat-name">PASS ACCURACY</span>
             <span id="stat-pass-away" class="stat-val away-val">76%</span>
+          </div>
+          <div class="stat-row">
+            <span id="stat-xg-home" class="stat-val home-val">2.18</span>
+            <span class="stat-name">EXPECTED GOALS (xG)</span>
+            <span id="stat-xg-away" class="stat-val away-val">1.34</span>
           </div>
           <div class="stat-row">
             <span id="stat-tackles-home" class="stat-val home-val">9</span>

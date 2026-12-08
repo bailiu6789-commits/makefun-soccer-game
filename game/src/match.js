@@ -1,5 +1,5 @@
-// FLOODLIGHT CUP — Core match simulation engine, stamina, tackles, shots, stats, and celebrations.
-import { DIFFICULTIES, PHYSICS, PITCH, TEAMS, createSeededRandom } from './config.js';
+// FLOODLIGHT CUP — Core match simulation engine, stamina, tackles, shots, xG telemetry, particles, and cup mode.
+import { DIFFICULTIES, PHYSICS, PITCH, TEAMS, TOURNAMENT_ROUNDS, createSeededRandom } from './config.js';
 import { createBall, createGoalNets, kickBall, resetBallToCenter, stepBallPhysics, stepGoalNets } from './physics.js';
 import { computePlayerAI, findBestPassTarget, FORMATIONS, formationPosition } from './tactics.js';
 
@@ -17,6 +17,8 @@ export class MatchEngine {
     this.difficultyKey = 'continental';
     this.durationSeconds = 90;
     this.demoMode = false;
+    this.cupMode = false;
+    this.cupRound = 0;
 
     this.phase = PHASE_TITLE;
     this.elapsed = 0;
@@ -24,10 +26,15 @@ export class MatchEngine {
     this.phaseTimer = 0;
     this.crowdExcitement = 0.2;
     this.screenShake = 0;
+    this.cameraZoom = 1.0;
+    this.cameraFocusX = PITCH.centerX;
+    this.cameraFocusY = PITCH.centerY;
 
     this.score = { home: 0, away: 0 };
     this.stats = this.createEmptyStats();
     this.lastGoal = null;
+    this.lastShotKmh = 0;
+    this.particles = [];
     this.confetti = [];
     this.events = [];
 
@@ -45,17 +52,24 @@ export class MatchEngine {
       possessionTicks: { home: 1, away: 1 },
       shots: { home: 0, away: 0 },
       shotsOnTarget: { home: 0, away: 0 },
+      xg: { home: 0, away: 0 },
       passesAttempted: { home: 0, away: 0 },
       passesCompleted: { home: 0, away: 0 },
       tacklesWon: { home: 0, away: 0 },
     };
   }
 
-  configure({ format, difficultyKey, durationSeconds, demoMode } = {}) {
+  configure({ format, difficultyKey, durationSeconds, demoMode, cupMode, cupRound } = {}) {
     if (format) this.format = format;
     if (difficultyKey && DIFFICULTIES[difficultyKey]) this.difficultyKey = difficultyKey;
     if (durationSeconds) this.durationSeconds = durationSeconds;
     if (typeof demoMode === 'boolean') this.demoMode = demoMode;
+    if (typeof cupMode === 'boolean') this.cupMode = cupMode;
+    if (typeof cupRound === 'number') this.cupRound = Math.max(0, Math.min(TOURNAMENT_ROUNDS.length - 1, cupRound));
+  }
+
+  getCupRoundInfo() {
+    return TOURNAMENT_ROUNDS[this.cupRound] ?? TOURNAMENT_ROUNDS[0];
   }
 
   setupRoster() {
@@ -78,6 +92,8 @@ export class MatchEngine {
           role: slotDef.role,
           num: meta.num,
           name: meta.name,
+          skin: meta.skin ?? '#f1c27d',
+          hair: meta.hair ?? '#1e293b',
           x: pos.x,
           y: pos.y,
           vx: 0,
@@ -109,6 +125,11 @@ export class MatchEngine {
     this.matchClock = 0;
     this.elapsed = 0;
     this.crowdExcitement = 0.25;
+    this.cameraZoom = 1.0;
+    this.cameraFocusX = PITCH.centerX;
+    this.cameraFocusY = PITCH.centerY;
+    this.lastShotKmh = 0;
+    this.particles = [];
     this.confetti = [];
     this.lastGoal = null;
     this.setupRoster();
@@ -232,11 +253,20 @@ export class MatchEngine {
     shooter.shotCharge = 0;
 
     this.stats.shots[shooter.team] += 1;
+    const distToGoal = Math.hypot(goalX - shooter.x, PITCH.centerY - shooter.y);
+    const shotXg = Math.max(0.04, Math.min(0.68, (1 - distToGoal / 560) * (0.45 + clampedCharge * 0.35)));
+    this.stats.xg[shooter.team] += shotXg;
+    this.lastShotKmh = Math.round(74 + clampedCharge * 48);
+
     const towardGoal = isHome ? dx > 0.35 : dx < -0.35;
     if (towardGoal) {
       this.stats.shotsOnTarget[shooter.team] += 1;
       this.crowdExcitement = Math.min(1, this.crowdExcitement + 0.35);
+      this.screenShake = Math.max(this.screenShake, 3.5 + clampedCharge * 3.5);
     }
+
+    // Spawn golden strike spark burst at the boot
+    this.spawnParticles(this.ball.x, this.ball.y, 12, '#fde047', 165, 0.34, 'spark');
 
     kickBall(this.ball, {
       vx: dx * speed,
@@ -248,6 +278,27 @@ export class MatchEngine {
       isShot: true,
     });
     this.events.push({ type: 'kick', power: 0.7 + clampedCharge * 0.3 });
+  }
+
+  spawnParticles(x, y, count, color, speedMax, lifeMax, kind = 'turf') {
+    for (let i = 0; i < count; i++) {
+      const ang = this.rng() * Math.PI * 2;
+      const spd = 25 + this.rng() * speedMax;
+      this.particles.push({
+        x: x + (this.rng() - 0.5) * 8,
+        y: y + (this.rng() - 0.5) * 8,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        size: kind === 'spark' ? 2.5 + this.rng() * 3.5 : 2 + this.rng() * 3,
+        color,
+        life: lifeMax * (0.55 + this.rng() * 0.45),
+        maxLife: lifeMax,
+        kind,
+      });
+    }
+    if (this.particles.length > 140) {
+      this.particles.splice(0, this.particles.length - 140);
+    }
   }
 
   triggerGoal(scoringTeam) {
@@ -268,7 +319,11 @@ export class MatchEngine {
       teamName: TEAMS[scoringTeam].name,
       scorerName: scorer ? `#${scorer.num} ${scorer.name}` : TEAMS[scoringTeam].name,
       minute,
+      speedKmh: this.lastShotKmh || 108,
     };
+    this.cameraZoom = 1.06;
+    this.cameraFocusX = scoringTeam === 'home' ? PITCH.right - 220 : PITCH.left + 220;
+    this.cameraFocusY = PITCH.centerY;
 
     // Spawn stadium celebration confetti
     const colors = scoringTeam === 'home' ? ['#f5b700', '#d92638', '#ffffff', '#fde047'] : ['#2563eb', '#60a5fa', '#ffffff', '#93c5fd'];
@@ -297,7 +352,12 @@ export class MatchEngine {
     this.elapsed += dt;
     this.crowdExcitement = Math.max(0.18, this.crowdExcitement - dt * 0.22);
     this.screenShake = Math.max(0, this.screenShake - dt * 26);
+    const targetZoom = this.phase === PHASE_GOAL ? 1.05 : this.ball.shotActive ? 1.02 : 1.0;
+    this.cameraZoom += (targetZoom - this.cameraZoom) * Math.min(1, dt * 4.5);
+    this.cameraFocusX += ((this.phase === PHASE_GOAL ? this.cameraFocusX : PITCH.centerX) - this.cameraFocusX) * Math.min(1, dt * 3.5);
+    this.cameraFocusY += ((this.phase === PHASE_GOAL ? this.cameraFocusY : PITCH.centerY) - this.cameraFocusY) * Math.min(1, dt * 3.5);
     stepGoalNets(this.nets, dt);
+    this.stepParticles(dt);
     this.stepConfetti(dt);
 
     if (this.phase === PHASE_TITLE || this.phase === PHASE_FULLTIME) {
@@ -428,6 +488,7 @@ export class MatchEngine {
     p.tackleTimer = PHYSICS.tackleDuration;
     p.tackleCooldown = PHYSICS.tackleCooldown;
     p.stamina = Math.max(0, p.stamina - PHYSICS.staminaDrainTackle);
+    this.spawnParticles(p.x, p.y + 8, 10, '#86efac', 95, 0.36, 'turf');
   }
 
   integratePlayerMotion(p, moveX, moveY, sprint, dt, speedScale) {
@@ -449,6 +510,9 @@ export class MatchEngine {
 
       if (canSprint) {
         p.stamina = Math.max(0, p.stamina - PHYSICS.staminaDrainSprint * dt);
+        if (this.rng() < 0.22) {
+          this.spawnParticles(p.x, p.y + 10, 1, '#a7f3d0', 42, 0.28, 'turf');
+        }
       } else {
         const rate = moving ? PHYSICS.staminaRecover : PHYSICS.staminaRecoverIdle;
         p.stamina = Math.min(100, p.stamina + rate * dt);
@@ -572,6 +636,18 @@ export class MatchEngine {
         }
         return;
       }
+    }
+  }
+
+  stepParticles(dt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const pt = this.particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vx *= Math.exp(-4.2 * dt);
+      pt.vy *= Math.exp(-4.2 * dt);
+      pt.life -= dt;
+      if (pt.life <= 0) this.particles.splice(i, 1);
     }
   }
 
