@@ -32,7 +32,7 @@ export class StadiumRenderer3D {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.12;
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0x060b16, 0.0036);
@@ -80,10 +80,10 @@ export class StadiumRenderer3D {
   }
 
   initLights() {
-    this.hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x072414, 0.62);
+    this.hemiLight = new THREE.HemisphereLight(0xbfe0ff, 0x0e3b1e, 0.68);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff7e0, 1.48);
+    this.sunLight = new THREE.DirectionalLight(0xfff8e8, 1.95);
     this.sunLight.position.set(-18, 72, 42);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
@@ -117,6 +117,7 @@ export class StadiumRenderer3D {
     this.skyTexCanvas.width = 64;
     this.skyTexCanvas.height = 256;
     this.skyTexture = new THREE.CanvasTexture(this.skyTexCanvas);
+    this.skyTexture.colorSpace = THREE.SRGBColorSpace;
     this.scene.background = this.skyTexture;
   }
 
@@ -152,6 +153,7 @@ export class StadiumRenderer3D {
     this.pitchCanvas.width = 2048;
     this.pitchCanvas.height = 1280;
     this.pitchTexture = new THREE.CanvasTexture(this.pitchCanvas);
+    this.pitchTexture.colorSpace = THREE.SRGBColorSpace;
     this.pitchTexture.anisotropy = 8;
 
     const pitchGeo = new THREE.PlaneGeometry(FIELD_L + 4, FIELD_W + 4);
@@ -190,18 +192,39 @@ export class StadiumRenderer3D {
       ctx.fillRect(padX, padY + (j * ph) / bands, pw, ph / bands);
     }
 
+    // Wembley-style concentric center-circle mow sheen
+    ctx.save();
+    for (let r = 120; r <= 780; r += 110) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.032)';
+      ctx.lineWidth = 42;
+      ctx.beginPath();
+      ctx.arc(W / 2, H / 2, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Warm golden floodlight pools baked softly onto the turf
+    for (const [lx, ly] of [[W * 0.28, H * 0.45], [W * 0.72, H * 0.45], [W * 0.5, H * 0.52]]) {
+      const pool = ctx.createRadialGradient(lx, ly, 40, lx, ly, 560);
+      pool.addColorStop(0, 'rgba(255,246,195,0.11)');
+      pool.addColorStop(0.6, 'rgba(255,246,195,0.03)');
+      pool.addColorStop(1, 'rgba(255,246,195,0)');
+      ctx.fillStyle = pool;
+      ctx.fillRect(padX, padY, pw, ph);
+    }
+
     // Fine procedural grass grain
     const rng = createSeededRandom(3141);
-    for (let i = 0; i < 7200; i++) {
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.028)' : 'rgba(0,0,0,0.045)';
+    for (let i = 0; i < 6500; i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.04)';
       ctx.fillRect(padX + rng() * pw, padY + rng() * ph, 3, 2);
     }
 
-    // Subtle cinema radial vignette so center pitch glows warmly under floodlights
-    const vig = ctx.createRadialGradient(W / 2, H / 2, 260, W / 2, H / 2, 1180);
-    vig.addColorStop(0, 'rgba(255,255,255,0.05)');
-    vig.addColorStop(0.68, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(0,0,0,0.28)');
+    // Subtle cinema radial vignette so center pitch glows richly under floodlights
+    const vig = ctx.createRadialGradient(W / 2, H / 2, 320, W / 2, H / 2, 1220);
+    vig.addColorStop(0, 'rgba(255,255,255,0.04)');
+    vig.addColorStop(0.72, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.22)');
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, W, H);
 
@@ -269,7 +292,9 @@ export class StadiumRenderer3D {
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 128, 128);
-    return new THREE.CanvasTexture(c);
+    const bTex = new THREE.CanvasTexture(c);
+    bTex.colorSpace = THREE.SRGBColorSpace;
+    return bTex;
   }
 
   initStadiumArchitecture() {
@@ -331,34 +356,49 @@ export class StadiumRenderer3D {
       this.scene.add(shelter, frame);
     }
 
-    // 4 Sleek Metallic Corner Floodlight Stanchions + Soft Radial Glow Halos (ZERO ugly white cones!)
-    const lampMat = new THREE.MeshBasicMaterial({ color: 0xfffef0 });
-    const haloTex = this.createGlowSpriteTexture('rgba(255,252,230,0.95)', 'rgba(255,236,170,0.38)');
+    // Warm night-horizon stadium skyglow behind north roof canopy
+    const horizonTex = this.createGlowSpriteTexture('rgba(255,214,130,0.34)', 'rgba(56,189,248,0.14)');
+    const horizonMat = new THREE.SpriteMaterial({ map: horizonTex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
+    for (const hx of [-34, 0, 34]) {
+      const hg = new THREE.Sprite(horizonMat);
+      hg.position.set(hx, 21, -60);
+      hg.scale.set(56, 22, 1);
+      this.scene.add(hg);
+    }
+
+    // 4 Visible Corner Floodlight Lamp Racks (positioned clearly below top HUD) + Star/Halo Glows
+    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfffff2 });
+    const haloTex = this.createGlowSpriteTexture('rgba(255,252,220,0.96)', 'rgba(255,222,130,0.42)');
     const haloMat = new THREE.SpriteMaterial({ map: haloTex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
 
     const towerCoords = [
-      [-61, -40, 0, 0],
-      [61, -40, 0, 0],
-      [-62, 39, 0, 0],
-      [62, 39, 0, 0],
+      [-57, -38.5, 0, 0, 20.8],
+      [57, -38.5, 0, 0, 20.8],
+      [-61, 38, 0, 0, 22.0],
+      [61, 38, 0, 0, 22.0],
     ];
-    for (const [tx, tz, aimX, aimZ] of towerCoords) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.88, 30, 10), steelMat);
-      pole.position.set(tx, 15, tz);
+    for (const [tx, tz, aimX, aimZ, th] of towerCoords) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.78, th, 10), steelMat);
+      pole.position.set(tx, th * 0.5, tz);
       this.scene.add(pole);
 
-      const head = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.2, 1.2), steelMat);
-      head.position.set(tx, 30.2, tz);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(7.8, 3.6, 1.2), steelMat);
+      head.position.set(tx, th + 0.5, tz);
       head.lookAt(aimX, 0, aimZ);
       this.scene.add(head);
 
-      const lamps = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 2.5), lampMat);
-      lamps.position.set(0, 0, 0.68);
-      head.add(lamps);
+      // Multi-bulb 4x2 bright LED lamp array
+      for (let r = 0; r < 2; r++) {
+        for (let c = 0; c < 4; c++) {
+          const bulb = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 1.05), bulbMat);
+          bulb.position.set(-2.45 + c * 1.63, -0.7 + r * 1.4, 0.68);
+          head.add(bulb);
+        }
+      }
 
       const halo = new THREE.Sprite(haloMat);
-      halo.position.set(tx, 30.2, tz);
-      halo.scale.set(22, 22, 1);
+      halo.position.set(tx, th + 0.6, tz);
+      halo.scale.set(24, 24, 1);
       this.scene.add(halo);
     }
   }
@@ -368,6 +408,7 @@ export class StadiumRenderer3D {
     this.ledCanvas.width = 1536;
     this.ledCanvas.height = 96;
     this.ledTexture = new THREE.CanvasTexture(this.ledCanvas);
+    this.ledTexture.colorSpace = THREE.SRGBColorSpace;
     this.ledTexture.anisotropy = 8;
     this.ledMat = new THREE.MeshBasicMaterial({ map: this.ledTexture });
 
@@ -651,18 +692,19 @@ export class StadiumRenderer3D {
       }
     }
 
-    ctx.font = '900 76px "Segoe UI", Arial, sans-serif';
+    ctx.font = '900 80px "Segoe UI", Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.lineWidth = 11;
+    ctx.lineWidth = 12;
     ctx.strokeStyle = '#070d17';
     ctx.fillStyle = isKeeper ? '#0f172a' : (t.numberColor ?? '#ffffff');
     for (const cx of [64, 192]) {
-      ctx.strokeText(String(num), cx, 66);
-      ctx.fillText(String(num), cx, 66);
+      ctx.strokeText(String(num), cx, 54);
+      ctx.fillText(String(num), cx, 54);
     }
 
     const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
     this.jerseyTexCache.set(key, tex);
     return tex;
   }
@@ -711,14 +753,20 @@ export class StadiumRenderer3D {
     torso.position.y = 2.92;
     torso.castShadow = true;
 
-    // Smooth CapsuleGeometry arms
+    // Smooth CapsuleGeometry arms with crisp jersey sleeve & cuff
+    const sleeveMat = new THREE.MeshStandardMaterial({ color: isKeeper ? team.keeper : team.jersey, roughness: 0.6 });
+    const cuffMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
     const makeArm = (sx) => {
       const arm = new THREE.Group();
       arm.position.set(sx, 3.48, 0);
-      const limb = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.92, 4, 8), skinMat);
-      limb.position.y = -0.62;
+      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.24, 0.46, 8), sleeveMat);
+      sleeve.position.y = -0.18;
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.1, 8), cuffMat);
+      cuff.position.y = -0.44;
+      const limb = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.88, 4, 8), skinMat);
+      limb.position.y = -0.66;
       limb.castShadow = true;
-      arm.add(limb);
+      arm.add(sleeve, cuff, limb);
       if (isKeeper) {
         const glove = new THREE.Mesh(
           new THREE.SphereGeometry(0.36, 8, 8),
@@ -732,14 +780,33 @@ export class StadiumRenderer3D {
     const leftArm = makeArm(-1.05);
     const rightArm = makeArm(1.05);
 
-    // Stylized proportional Head + Hair Cap
+    // Crisp white jersey collar + expressive Head with back-tilted Hair Cap so face/forehead reads clearly
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.09, 6, 14), cuffMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.y = 3.84;
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.72, 14, 12), skinMat);
-    head.position.y = 4.46;
+    head.position.y = 4.48;
     head.castShadow = true;
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.75, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
-    hair.position.y = 4.56;
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.74, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.43), hairMat);
+    hair.position.set(0, 4.58, -0.08);
+    hair.rotation.x = -0.24;
 
-    body.add(leftLeg, rightLeg, shorts, torso, leftArm, rightArm, head, hair);
+    // Subtle team-colored ground ring under boots so formations pop even at thumbnail scale
+    const teamRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.12, 1.46, 20),
+      new THREE.MeshBasicMaterial({
+        color: p.team === 'home' ? 0xfbbf24 : 0x38bdf8,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.48,
+        depthWrite: false,
+      })
+    );
+    teamRing.rotation.x = -Math.PI / 2;
+    teamRing.position.y = 0.06;
+
+    body.add(leftLeg, rightLeg, shorts, torso, collar, leftArm, rightArm, head, hair);
+    group.add(teamRing);
     group.scale.setScalar(1.18);
     group.userData = { body, leftLeg, rightLeg, leftArm, rightArm };
     return group;
@@ -808,7 +875,9 @@ export class StadiumRenderer3D {
       ctx.closePath();
       ctx.fill();
     }
-    return new THREE.CanvasTexture(c);
+    const bTex = new THREE.CanvasTexture(c);
+    bTex.colorSpace = THREE.SRGBColorSpace;
+    return bTex;
   }
 
   initBallAndTrail() {
@@ -843,6 +912,17 @@ export class StadiumRenderer3D {
     this.projLineGeo.setAttribute('position', new THREE.BufferAttribute(this.projLinePos, 3));
     this.projLine = new THREE.Line(this.projLineGeo, new THREE.LineBasicMaterial({ color: 0x050a12, transparent: true, opacity: 0.65 }));
     this.scene.add(this.projLine);
+
+    // Glowing orb nodes along lofted pass / rising shot 3D arc
+    this.arcOrbs = [];
+    const orbGeo = new THREE.SphereGeometry(0.42, 8, 8);
+    this.arcOrbMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.92 });
+    for (let i = 0; i < 6; i++) {
+      const orb = new THREE.Mesh(orbGeo, this.arcOrbMat);
+      orb.visible = false;
+      this.scene.add(orb);
+      this.arcOrbs.push(orb);
+    }
   }
 
   updateBall(ball, ballSkin) {
@@ -868,6 +948,7 @@ export class StadiumRenderer3D {
     if (n < 2) {
       this.trailMesh.visible = false;
       this.projLine.visible = false;
+      for (const orb of this.arcOrbs) orb.visible = false;
       return;
     }
     this.trailMesh.visible = true;
@@ -875,13 +956,14 @@ export class StadiumRenderer3D {
     const isShot = ball.trail[n - 1].shot;
     const colHex = isShot
       ? (ballSkin.id === 'plasma' ? 0xa78bfa : ballSkin.id === 'comet' ? 0xfb7185 : 0xfde047)
-      : (ballSkin.id === 'solar' ? 0xfde047 : 0x38bdf8);
+      : (ballSkin.id === 'solar' ? 0xfde047 : 0x7dd3fc);
     this.trailMat.color.setHex(colHex);
+    this.arcOrbMat.color.setHex(isShot ? 0xfef08a : 0xe0f2fe);
 
     for (let i = 0; i < n; i++) {
       const tp = worldTo3D(ball.trail[i].x, ball.trail[i].y, ball.trail[i].z);
       const frac = i / (n - 1);
-      const hw = (isShot ? 1.15 : 0.72) * frac;
+      const hw = (isShot ? 1.25 : 0.88) * frac;
       const y3 = Math.max(0.48, tp.y + 0.85);
       this.trailPositions[i * 6 + 0] = tp.x;
       this.trailPositions[i * 6 + 1] = y3 + hw;
@@ -893,6 +975,19 @@ export class StadiumRenderer3D {
       this.projLinePos[i * 3 + 0] = tp.x;
       this.projLinePos[i * 3 + 1] = 0.08;
       this.projLinePos[i * 3 + 2] = tp.z;
+    }
+    for (let k = 0; k < this.arcOrbs.length; k++) {
+      const idx = Math.floor(((k + 1) / (this.arcOrbs.length + 1)) * (n - 1));
+      const pt = ball.trail[idx];
+      if (pt && n >= 6) {
+        const tp = worldTo3D(pt.x, pt.y, pt.z);
+        this.arcOrbs[k].visible = true;
+        this.arcOrbs[k].position.set(tp.x, Math.max(0.55, tp.y + 0.85), tp.z);
+        const s = 0.55 + (k / this.arcOrbs.length) * 0.75;
+        this.arcOrbs[k].scale.setScalar(s);
+      } else {
+        this.arcOrbs[k].visible = false;
+      }
     }
     this.trailGeo.setDrawRange(0, (n - 1) * 6);
     this.trailGeo.attributes.position.needsUpdate = true;
@@ -947,9 +1042,27 @@ export class StadiumRenderer3D {
     );
     this.flowLine = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
-      new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.8 })
+      new THREE.LineBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.88 })
     );
-    this.scene.add(this.passLine, this.pressLine, this.flowLine);
+    this.flowTriGeo = new THREE.BufferGeometry();
+    this.flowTriPos = new Float32Array(9);
+    this.flowTriGeo.setAttribute('position', new THREE.BufferAttribute(this.flowTriPos, 3));
+    this.flowTriMesh = new THREE.Mesh(
+      this.flowTriGeo,
+      new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false })
+    );
+    this.flowTriMesh.visible = false;
+    this.passDashes = [];
+    const dashGeo = new THREE.PlaneGeometry(1.4, 0.42);
+    const dashMat = new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthWrite: false });
+    for (let i = 0; i < 6; i++) {
+      const dm = new THREE.Mesh(dashGeo, dashMat);
+      dm.rotation.x = -Math.PI / 2;
+      dm.visible = false;
+      this.scene.add(dm);
+      this.passDashes.push(dm);
+    }
+    this.scene.add(this.passLine, this.pressLine, this.flowLine, this.flowTriMesh);
 
     this.nameCanvas = document.createElement('canvas');
     this.nameCanvas.width = 192;
@@ -1012,9 +1125,18 @@ export class StadiumRenderer3D {
       this.targetRing.position.set(tp.x, 0.1, tp.z);
       this.passLine.visible = true;
       this.passLine.geometry.setFromPoints([new THREE.Vector3(cp.x, 0.22, cp.z), new THREE.Vector3(tp.x, 0.22, tp.z)]);
+      const ang = Math.atan2(tp.z - cp.z, tp.x - cp.x);
+      for (let i = 0; i < this.passDashes.length; i++) {
+        const t = (i + 1) / (this.passDashes.length + 1);
+        const dm = this.passDashes[i];
+        dm.visible = true;
+        dm.position.set(cp.x + (tp.x - cp.x) * t, 0.16, cp.z + (tp.z - cp.z) * t);
+        dm.rotation.z = -ang;
+      }
     } else {
       this.targetRing.visible = false;
       this.passLine.visible = false;
+      for (const dm of this.passDashes) dm.visible = false;
     }
 
     const presser = match.phase === 'play' && match.pressingAllyId
@@ -1039,17 +1161,57 @@ export class StadiumRenderer3D {
         return new THREE.Vector3(p.x, 0.18, p.z);
       });
       this.flowLine.geometry.setFromPoints(pts);
+      if (pts.length >= 3) {
+        const last3 = pts.slice(-3);
+        for (let i = 0; i < 3; i++) {
+          this.flowTriPos[i * 3 + 0] = last3[i].x;
+          this.flowTriPos[i * 3 + 1] = 0.09;
+          this.flowTriPos[i * 3 + 2] = last3[i].z;
+        }
+        this.flowTriGeo.attributes.position.needsUpdate = true;
+        this.flowTriMesh.visible = true;
+      } else {
+        this.flowTriMesh.visible = false;
+      }
     } else {
       this.flowLine.visible = false;
+      this.flowTriMesh.visible = false;
     }
   }
 
   initFxPools() {
-    const cGeo = new THREE.PlaneGeometry(1.0, 0.58);
+    const cGeo = new THREE.PlaneGeometry(1.35, 0.78);
     const cMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
     this.confettiMesh = new THREE.InstancedMesh(cGeo, cMat, 90);
     this.confettiMesh.count = 0;
     this.scene.add(this.confettiMesh);
+
+    // Bright golden 3D net-impact starburst ring + glow sprite on goals
+    this.goalBurstRing = new THREE.Mesh(
+      new THREE.RingGeometry(2.4, 3.3, 32),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false })
+    );
+    this.goalBurstRing.visible = false;
+    this.scene.add(this.goalBurstRing);
+
+    this.goalBurstSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: this.createGlowSpriteTexture('rgba(255,255,235,1)', 'rgba(250,204,21,0.72)'),
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        depthWrite: false,
+      })
+    );
+    this.goalBurstSprite.visible = false;
+    this.scene.add(this.goalBurstSprite);
+
+    this.bootShockRing = new THREE.Mesh(
+      new THREE.RingGeometry(2.8, 3.6, 32),
+      new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+    );
+    this.bootShockRing.rotation.x = -Math.PI / 2;
+    this.bootShockRing.visible = false;
+    this.scene.add(this.bootShockRing);
 
     this.flareTex = this.createGlowSpriteTexture('rgba(255,255,255,1)', 'rgba(255,200,90,0.85)');
     this.flareSprites = [];
@@ -1148,6 +1310,32 @@ export class StadiumRenderer3D {
       } else {
         m.visible = false;
       }
+    }
+
+    if (match.phase === PHASE_GOAL) {
+      const bp = worldTo3D(match.ball.x, match.ball.y, match.ball.z);
+      const pulse = 1.0 + Math.sin(match.elapsed * 14) * 0.14;
+      this.goalBurstRing.visible = true;
+      this.goalBurstRing.position.set(bp.x, Math.max(1.8, bp.y + 1.18), bp.z);
+      this.goalBurstRing.rotation.y = Math.PI / 2;
+      this.goalBurstRing.scale.setScalar(pulse);
+      this.goalBurstSprite.visible = true;
+      this.goalBurstSprite.position.set(bp.x, Math.max(1.8, bp.y + 1.18), bp.z);
+      this.goalBurstSprite.scale.set(11 * pulse, 11 * pulse, 1);
+
+      const scorer = match.players.find((p) => p.name === match.lastGoal?.scorerName) ?? match.getControlledPlayer();
+      if (scorer) {
+        const sp = worldTo3D(scorer.x, scorer.y, 0);
+        this.bootShockRing.visible = true;
+        this.bootShockRing.position.set(sp.x, 0.16, sp.z);
+        this.bootShockRing.scale.setScalar(1.0 + Math.sin(match.elapsed * 10) * 0.12);
+      } else {
+        this.bootShockRing.visible = false;
+      }
+    } else {
+      this.goalBurstRing.visible = false;
+      this.goalBurstSprite.visible = false;
+      this.bootShockRing.visible = false;
     }
   }
 
