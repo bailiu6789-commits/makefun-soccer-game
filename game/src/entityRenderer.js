@@ -498,7 +498,7 @@ function drawBallTrail(ctx, cam, ball) {
 function drawBall3D(ctx, cam, ball) {
   const ground = projectPoint(cam, ball.x, ball.y, 0);
   const air = projectPoint(cam, ball.x, ball.y, ball.z);
-  const r = PHYSICS.ballRadius * air.scale * (1.22 + Math.min(0.4, ball.z / 130));
+  const r = Math.max(2, PHYSICS.ballRadius * air.scale * (1.22 + Math.min(0.4, ball.z / 130)));
 
   ctx.save();
 
@@ -571,7 +571,7 @@ function drawShockwaves(ctx, cam, shockwaves) {
     ctx.strokeStyle = sw.color;
     ctx.lineWidth = 3.2 * alpha + 1;
     ctx.beginPath();
-    ctx.ellipse(sp.x, sp.y, sw.radius * sp.scale, sw.radius * sp.scale * 0.62, 0, 0, Math.PI * 2);
+    ctx.ellipse(sp.x, sp.y, Math.max(0.5, sw.radius * sp.scale), Math.max(0.5, sw.radius * sp.scale * 0.62), 0, 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.restore();

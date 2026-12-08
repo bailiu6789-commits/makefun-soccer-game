@@ -105,22 +105,38 @@ if (shot) {
 
   let lastTime = performance.now();
   let accumulator = 0;
+  let hudTimer = 0;
+  let prevStateKey = '';
 
   function frame(now) {
-    const dt = Math.min(0.05, (now - lastTime) / 1000);
-    lastTime = now;
-    accumulator += dt;
+    try {
+      const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+      lastTime = now;
+      accumulator += dt;
+      hudTimer += dt;
 
-    while (accumulator >= PHYSICS.step) {
-      const sampled = input.sample(match.getControlledPlayer());
-      const events = match.step(PHYSICS.step, sampled);
-      handleMatchEvents(events);
-      updateCamera(camera, match, PHYSICS.step);
-      accumulator -= PHYSICS.step;
+      let steps = 0;
+      while (accumulator >= PHYSICS.step && steps < 2) {
+        const sampled = input.sample(match.getControlledPlayer());
+        const events = match.step(PHYSICS.step, sampled);
+        handleMatchEvents(events);
+        updateCamera(camera, match, PHYSICS.step);
+        accumulator -= PHYSICS.step;
+        steps += 1;
+      }
+      if (accumulator > PHYSICS.step * 2) accumulator = 0;
+
+      const stateKey = `${match.phase}|${match.score.home}-${match.score.away}|${match.controlledId}|${match.mentalityKey}|${match.passChain.count}`;
+      if (hudTimer >= 0.1 || stateKey !== prevStateKey) {
+        hud.sync(match);
+        hudTimer = 0;
+        prevStateKey = stateKey;
+      }
+
+      renderFrame();
+    } catch (err) {
+      console.error('FLOODLIGHT CUP frame error:', err);
     }
-
-    hud.sync(match);
-    renderFrame();
     requestAnimationFrame(frame);
   }
 

@@ -24,21 +24,23 @@ export class StadiumAudio {
 
   playKick(power = 0.5) {
     if (this.muted || !this.ctx) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'triangle';
-    const startFreq = 125 + power * 75;
-    osc.frequency.setValueAtTime(startFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(36, now + 0.11);
+    try {
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      const startFreq = 125 + power * 75;
+      osc.frequency.setValueAtTime(startFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(36, now + 0.11);
 
-    gain.gain.setValueAtTime(0.18 + power * 0.18, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      gain.gain.setValueAtTime(0.18 + power * 0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
 
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.13);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.13);
+    } catch {}
   }
 
   playPostClang() {
@@ -89,32 +91,34 @@ export class StadiumAudio {
 
   playCrowdRoar(intensity = 1) {
     if (this.muted || !this.ctx) return;
-    const now = this.ctx.currentTime;
-    const dur = 1.45;
-    const bufferSize = Math.floor(this.ctx.sampleRate * dur);
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * 0.65;
-    }
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = buffer;
+    try {
+      const now = this.ctx.currentTime;
+      const dur = 1.45;
+      const bufferSize = Math.floor(this.ctx.sampleRate * dur);
+      const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * 0.65;
+      }
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = buffer;
 
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(620, now);
-    filter.frequency.linearRampToValueAtTime(1150, now + 0.35);
-    filter.frequency.linearRampToValueAtTime(520, now + dur);
-    filter.Q.value = 1.2;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(620, now);
+      filter.frequency.linearRampToValueAtTime(1150, now + 0.35);
+      filter.frequency.linearRampToValueAtTime(520, now + dur);
+      filter.Q.value = 1.2;
 
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.22 * intensity, now + 0.16);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.22 * intensity, now + 0.16);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
 
-    noise.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.ctx.destination);
-    noise.start(now);
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+      noise.start(now);
+    } catch {}
   }
 }

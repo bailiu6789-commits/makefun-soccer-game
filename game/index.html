@@ -47,6 +47,7 @@
         <span id="hud-flow-badge" class="hud-flow" title="Chain 3+ passes for +12% shot power & curl">FLOW ○○○</span>
         <button id="btn-mentality" class="mentality-btn" type="button" title="Cycle Tactical Mentality (Keys 1/2/3)">1 HIGH PRESS · STAM ×1.2</button>
         <span id="hud-shot-speed" class="hud-speed">116 KM/H</span>
+        <button id="btn-lang" class="icon-btn" type="button" title="Switch Language">中文</button>
         <button id="btn-mute" class="icon-btn" type="button" title="Toggle Stadium Audio">SFX</button>
         <button id="btn-menu" class="icon-btn" type="button" title="Match Menu">MENU</button>
       </div>
@@ -72,7 +73,7 @@
       <div class="possession-box">
         <div class="possession-labels">
           <span id="hud-poss-home">SOL 50%</span>
-          <span class="poss-title">POSSESSION</span>
+          <span id="lbl-possession" class="poss-title">POSSESSION</span>
           <span id="hud-poss-away">50% IRP</span>
         </div>
         <div class="possession-track">
@@ -82,7 +83,7 @@
 
       <div class="roar-box" title="Stadium Crowd Energy">
         <div class="roar-labels">
-          <span>CROWD ROAR</span>
+          <span id="lbl-roar">CROWD ROAR</span>
           <span id="hud-roar-pct">68%</span>
         </div>
         <div class="roar-track">
@@ -90,7 +91,7 @@
         </div>
       </div>
 
-      <div class="controls-legend">
+      <div id="hud-controls" class="controls-legend">
         <span class="key-hint"><kbd>WASD</kbd> Move</span>
         <span class="key-hint"><kbd>SPACE</kbd> Pass</span>
         <span class="key-hint"><kbd>X</kbd> Shot</span>
@@ -116,15 +117,16 @@
     <!-- Title / Matchday Setup Overlay (Translucent over Bright 2.5D Stadium) -->
     <section id="title-overlay" class="modal-overlay hidden">
       <div class="modal-card title-card">
+        <button id="btn-lang-title" class="lang-corner-btn" type="button">中文 / EN</button>
         <div class="title-top-row">
-          <span class="title-badge">2.5D BROADCAST STADIUM SOCCER</span>
-          <span class="bracket-pill">CUP BRACKET: QF → SF → FINAL</span>
+          <span id="lbl-title-badge" class="title-badge">2.5D BROADCAST STADIUM SOCCER</span>
+          <span id="lbl-title-bracket" class="bracket-pill">CUP BRACKET: QF → SF → FINAL</span>
         </div>
-        <h1 class="game-title">FLOODLIGHT <span>CUP</span></h1>
-        <p class="game-subtitle">Chain passing triangles for Flow Boosts, switch pressing lines on the fly, and bend rising strikes into billowing 3D nets.</p>
+        <h1 id="lbl-game-title" class="game-title">FLOODLIGHT <span>CUP</span></h1>
+        <p id="lbl-game-sub" class="game-subtitle">Chain passing triangles for Flow Boosts, switch pressing lines on the fly, and bend rising strikes into billowing 3D nets.</p>
 
         <div class="selector-group club-row">
-          <label>SELECT YOUR CLUB (4 ORIGINAL SIDES)</label>
+          <label id="lbl-club">SELECT YOUR CLUB (4 ORIGINAL SIDES)</label>
           <div class="segmented" id="club-selector">
             <button type="button" data-club="solaris" class="seg-btn active">SOLARIS FC</button>
             <button type="button" data-club="ironport" class="seg-btn">IRONPORT SC</button>
@@ -135,7 +137,7 @@
 
         <div class="selector-grid">
           <div class="selector-group">
-            <label>FORMATION</label>
+            <label id="lbl-formation">FORMATION</label>
             <div class="segmented" id="formation-selector">
               <button type="button" data-form="diamond" class="seg-btn active">1-2-1</button>
               <button type="button" data-form="press" class="seg-btn">2-1-1</button>
@@ -143,14 +145,14 @@
             </div>
           </div>
           <div class="selector-group">
-            <label>MODE &amp; FORMAT</label>
+            <label id="lbl-mode">MODE &amp; FORMAT</label>
             <div class="segmented" id="cup-selector">
               <button type="button" data-cup="cup" class="seg-btn active">CUP 5v5</button>
               <button type="button" data-cup="quick3" class="seg-btn">TURBO 3v3</button>
             </div>
           </div>
           <div class="selector-group">
-            <label>DIFFICULTY</label>
+            <label id="lbl-diff">DIFFICULTY</label>
             <div class="segmented" id="difficulty-selector">
               <button type="button" data-diff="club" class="seg-btn">CLUB</button>
               <button type="button" data-diff="continental" class="seg-btn active">PRO</button>
@@ -159,7 +161,7 @@
           </div>
         </div>
 
-        <div class="controls-grid">
+        <div id="title-controls" class="controls-grid">
           <div><strong>WASD / Arrows / Mouse</strong> — Dribble &amp; Aim</div>
           <div><strong>Space / Z / LMB</strong> — Pass (3+ = Flow Boost) / Switch</div>
           <div><strong>Hold X / Shift / RMB</strong> — Charge Rising Curl Shot</div>
@@ -177,7 +179,7 @@
     <section id="fulltime-overlay" class="modal-overlay hidden">
       <div class="modal-card fulltime-card">
         <div class="title-top-row">
-          <span class="ft-pill">FULL TIME • 90:00</span>
+          <span id="lbl-ft-pill" class="ft-pill">FULL TIME • 90:00</span>
           <span id="ft-bracket-pill" class="bracket-pill">QF ✓ → SF ✓ → CUP FINAL</span>
         </div>
         <h2 id="ft-result-title" class="ft-title">SOLARIS FC VICTORY</h2>
@@ -202,33 +204,33 @@
           <div class="ft-stats-table">
             <div class="stat-row">
               <span id="stat-poss-home" class="stat-val home-val">56%</span>
-              <span class="stat-name">POSSESSION</span>
+              <span id="lbl-stat-poss" class="stat-name">POSSESSION</span>
               <span id="stat-poss-away" class="stat-val away-val">44%</span>
             </div>
             <div class="stat-row">
               <span id="stat-shots-home" class="stat-val home-val">11 (7)</span>
-              <span class="stat-name">SHOTS (ON TARGET)</span>
+              <span id="lbl-stat-shots" class="stat-name">SHOTS (ON TARGET)</span>
               <span id="stat-shots-away" class="stat-val away-val">8 (5)</span>
             </div>
             <div class="stat-row">
               <span id="stat-pass-home" class="stat-val home-val">84%</span>
-              <span class="stat-name">PASS ACCURACY</span>
+              <span id="lbl-stat-pass" class="stat-name">PASS ACCURACY</span>
               <span id="stat-pass-away" class="stat-val away-val">76%</span>
             </div>
             <div class="stat-row">
               <span id="stat-xg-home" class="stat-val home-val">2.42</span>
-              <span class="stat-name">EXPECTED GOALS (xG)</span>
+              <span id="lbl-stat-xg" class="stat-name">EXPECTED GOALS (xG)</span>
               <span id="stat-xg-away" class="stat-val away-val">1.38</span>
             </div>
             <div class="stat-row">
               <span id="stat-tackles-home" class="stat-val home-val">9</span>
-              <span class="stat-name">TACKLES WON</span>
+              <span id="lbl-stat-tackles" class="stat-name">TACKLES WON</span>
               <span id="stat-tackles-away" class="stat-val away-val">6</span>
             </div>
           </div>
 
           <div class="shotmap-panel">
-            <div class="shotmap-title">MATCH SHOT MAP (★ = GOAL)</div>
+            <div id="lbl-shotmap" class="shotmap-title">MATCH SHOT MAP (★ = GOAL)</div>
             <canvas id="shotmap-canvas" width="236" height="132"></canvas>
             <div id="ft-mvp-line" class="ft-mvp">MVP: #9 VARGA • 2 GOALS</div>
           </div>

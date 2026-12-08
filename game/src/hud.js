@@ -1,12 +1,18 @@
-// FLOODLIGHT CUP — Broadcast scoreboard HUD, Flow momentum badge, Mentality switcher, Shot Map & Cup progression.
+// FLOODLIGHT CUP — Broadcast HUD, zero-thrash squad stamina DOM, bilingual 中文/EN toggle, Shot Map & Cup progression.
 import { MENTALITIES, TEAMS } from './config.js';
 import { PHASE_FULLTIME, PHASE_GOAL, PHASE_TITLE } from './match.js';
 
 const MENTALITY_ORDER = ['press', 'balanced', 'counter'];
+const CLUB_ZH = { solaris: '索拉里斯 FC', ironport: '铁港竞技', valecrest: '瓦莱克雷斯特', harborline: '海港联' };
+const ROUND_ZH = { QUARTERFINAL: '杯赛八强', SEMIFINAL: '杯赛半决赛', 'CUP FINAL': '杯赛决赛' };
+const MENT_ZH = { press: '高压逼抢 · 体能×1.2', balanced: '平衡阵型', counter: '防守反击 · 省体能' };
 
 export class MatchHud {
   constructor(callbacks) {
     this.callbacks = callbacks;
+    this.lang = 'en';
+    this.lastMatch = null;
+    this.squadNodes = new Map();
     this.el = {
       competition: document.getElementById('hud-competition'),
       modeLabel: document.getElementById('hud-mode-label'),
@@ -58,6 +64,8 @@ export class MatchHud {
       statTacklesAway: document.getElementById('stat-tackles-away'),
       shotMapCanvas: document.getElementById('shotmap-canvas'),
       ftMvp: document.getElementById('ft-mvp-line'),
+      btnLang: document.getElementById('btn-lang'),
+      btnLangTitle: document.getElementById('btn-lang-title'),
       btnMute: document.getElementById('btn-mute'),
       btnMenu: document.getElementById('btn-menu'),
       btnKickoff: document.getElementById('btn-kickoff'),
@@ -72,6 +80,7 @@ export class MatchHud {
     this.selectedFormat = '5v5';
     this.selectedDiff = 'continental';
     this.currentMentality = 'press';
+    this.muted = false;
 
     this.bindControls();
   }
@@ -97,9 +106,16 @@ export class MatchHud {
 
     this.el.btnMentality.addEventListener('click', () => {
       const idx = (MENTALITY_ORDER.indexOf(this.currentMentality) + 1) % MENTALITY_ORDER.length;
-      const next = MENTALITY_ORDER[idx];
-      this.callbacks.onConfigChange({ mentalityKey: next });
+      this.callbacks.onConfigChange({ mentalityKey: MENTALITY_ORDER[idx] });
     });
+
+    const toggleLang = () => {
+      this.lang = this.lang === 'en' ? 'zh' : 'en';
+      this.applyStaticLanguage();
+      if (this.lastMatch) this.sync(this.lastMatch);
+    };
+    this.el.btnLang?.addEventListener('click', toggleLang);
+    this.el.btnLangTitle?.addEventListener('click', toggleLang);
 
     this.el.btnKickoff.addEventListener('click', () => {
       this.callbacks.onStartMatch({
@@ -131,8 +147,8 @@ export class MatchHud {
     this.el.btnBackMenu.addEventListener('click', () => this.callbacks.onOpenMenu());
     this.el.btnMenu.addEventListener('click', () => this.callbacks.onOpenMenu());
     this.el.btnMute.addEventListener('click', () => {
-      const muted = this.callbacks.onToggleMute();
-      this.el.btnMute.textContent = muted ? 'MUTE' : 'SFX';
+      this.muted = this.callbacks.onToggleMute();
+      this.el.btnMute.textContent = this.lang === 'zh' ? (this.muted ? '静音' : '音效') : (this.muted ? 'MUTE' : 'SFX');
     });
   }
 
@@ -148,23 +164,120 @@ export class MatchHud {
     });
   }
 
+  clubName(team) {
+    return this.lang === 'zh' ? (CLUB_ZH[team.key] ?? team.name) : team.name;
+  }
+
+  applyStaticLanguage() {
+    const zh = this.lang === 'zh';
+    const set = (id, text) => { const n = document.getElementById(id); if (n) n.textContent = text; };
+    const setHtml = (id, html) => { const n = document.getElementById(id); if (n) n.innerHTML = html; };
+
+    this.el.btnLang.textContent = zh ? 'EN' : '中文';
+    this.el.btnMute.textContent = zh ? (this.muted ? '静音' : '音效') : (this.muted ? 'MUTE' : 'SFX');
+    this.el.btnMenu.textContent = zh ? '菜单' : 'MENU';
+    set('lbl-possession', zh ? '控球率' : 'POSSESSION');
+    set('lbl-roar', zh ? '看台声浪' : 'CROWD ROAR');
+    setHtml('hud-controls', zh
+      ? '<span class="key-hint"><kbd>WASD</kbd> 移动</span><span class="key-hint"><kbd>SPACE</kbd> 传球</span><span class="key-hint"><kbd>X</kbd> 射门</span><span class="key-hint"><kbd>C</kbd> 冲刺</span><span class="key-hint"><kbd>1-3</kbd> 战术</span>'
+      : '<span class="key-hint"><kbd>WASD</kbd> Move</span><span class="key-hint"><kbd>SPACE</kbd> Pass</span><span class="key-hint"><kbd>X</kbd> Shot</span><span class="key-hint"><kbd>C</kbd> Sprint</span><span class="key-hint"><kbd>1-3</kbd> Tactics</span>');
+
+    set('lbl-title-badge', zh ? '2.5D 转播视角夜场足球' : '2.5D BROADCAST STADIUM SOCCER');
+    set('lbl-title-bracket', zh ? '杯赛签表：八强 → 半决赛 → 决赛' : 'CUP BRACKET: QF → SF → FINAL');
+    setHtml('lbl-game-title', zh ? '泛光灯 <span>杯赛</span>' : 'FLOODLIGHT <span>CUP</span>');
+    set('lbl-game-sub', zh ? '连续短传触发连传加成，实时切换高压逼抢阵线，起脚轰出弧线电梯球洞穿 3D 球网。' : 'Chain passing triangles for Flow Boosts, switch pressing lines on the fly, and bend rising strikes into billowing 3D nets.');
+    set('lbl-club', zh ? '选择俱乐部（4 支原创球队）' : 'SELECT YOUR CLUB (4 ORIGINAL SIDES)');
+    set('lbl-formation', zh ? '阵型选择' : 'FORMATION');
+    set('lbl-mode', zh ? '模式与赛制' : 'MODE & FORMAT');
+    set('lbl-diff', zh ? '难度' : 'DIFFICULTY');
+
+    document.querySelectorAll('#club-selector .seg-btn').forEach((b) => {
+      const k = b.dataset.club;
+      b.textContent = zh ? CLUB_ZH[k] : (k === 'solaris' ? 'SOLARIS FC' : k === 'ironport' ? 'IRONPORT SC' : k.toUpperCase());
+    });
+    const cupBtns = document.querySelectorAll('#cup-selector .seg-btn');
+    if (cupBtns[0]) cupBtns[0].textContent = zh ? '杯赛 5v5' : 'CUP 5v5';
+    if (cupBtns[1]) cupBtns[1].textContent = zh ? '极速 3v3' : 'TURBO 3v3';
+    const diffBtns = document.querySelectorAll('#difficulty-selector .seg-btn');
+    if (diffBtns[0]) diffBtns[0].textContent = zh ? '俱乐部' : 'CLUB';
+    if (diffBtns[1]) diffBtns[1].textContent = zh ? '职业' : 'PRO';
+    if (diffBtns[2]) diffBtns[2].textContent = zh ? '杯赛级' : 'CUP';
+
+    setHtml('title-controls', zh
+      ? '<div><strong>WASD / 方向键 / 鼠标</strong> — 盘带与瞄准</div><div><strong>空格 / Z / 左键</strong> — 传球（3连传加成）/ 切换球员</div><div><strong>长按 X / Shift / 右键</strong> — 蓄力弧线电梯球射门</div><div><strong>C</strong> 冲刺·铲球 • <strong>1 / 2 / 3</strong> 高压 / 平衡 / 反击</div>'
+      : '<div><strong>WASD / Arrows / Mouse</strong> — Dribble &amp; Aim</div><div><strong>Space / Z / LMB</strong> — Pass (3+ = Flow Boost) / Switch</div><div><strong>Hold X / Shift / RMB</strong> — Charge Rising Curl Shot</div><div><strong>C</strong> Sprint·Tackle • <strong>1 / 2 / 3</strong> Press / Balanced / Counter</div>');
+
+    this.el.btnKickoff.textContent = zh ? '开始比赛' : 'KICK OFF MATCH';
+    this.el.btnSpectate.textContent = zh ? '观看 AI 演示' : 'WATCH AI DEMO';
+    set('lbl-ft-pill', zh ? '全场结束 • 90:00' : 'FULL TIME • 90:00');
+    set('lbl-stat-poss', zh ? '控球率' : 'POSSESSION');
+    set('lbl-stat-shots', zh ? '射门 (射正)' : 'SHOTS (ON TARGET)');
+    set('lbl-stat-pass', zh ? '传球成功率' : 'PASS ACCURACY');
+    set('lbl-stat-xg', zh ? '预期进球 (xG)' : 'EXPECTED GOALS (xG)');
+    set('lbl-stat-tackles', zh ? '成功抢断' : 'TACKLES WON');
+    set('lbl-shotmap', zh ? '射门分布图 (★ = 进球)' : 'MATCH SHOT MAP (★ = GOAL)');
+    this.el.btnBackMenu.textContent = zh ? '返回设置' : 'CHANGE MATCH SETUP';
+  }
+
+  syncSquadStamina(match) {
+    const container = this.el.squadStamina;
+    if (!container) return;
+    const homeSquad = match.players.filter((p) => p.team === 'home');
+
+    // Rebuild DOM nodes ONLY when roster count/IDs change (zero per-frame DOM thrashing!)
+    if (this.squadNodes.size !== homeSquad.length || homeSquad.some((p) => !this.squadNodes.has(p.id))) {
+      container.textContent = '';
+      this.squadNodes.clear();
+      for (const p of homeSquad) {
+        const item = document.createElement('div');
+        item.className = 'sq-item';
+        const num = document.createElement('span');
+        num.className = 'sq-num';
+        num.textContent = `#${p.num}`;
+        const bar = document.createElement('div');
+        bar.className = 'sq-bar';
+        const fill = document.createElement('div');
+        fill.className = 'sq-fill';
+        bar.appendChild(fill);
+        item.append(num, bar);
+        container.appendChild(item);
+        this.squadNodes.set(p.id, { item, num, fill });
+      }
+    }
+
+    for (const p of homeSquad) {
+      const node = this.squadNodes.get(p.id);
+      if (!node) continue;
+      const pct = Math.round(p.stamina);
+      const col = pct > 50 ? '#22c55e' : pct > 25 ? '#f59e0b' : '#ef4444';
+      node.item.classList.toggle('active', p.id === match.controlledId);
+      node.fill.style.width = `${pct}%`;
+      node.fill.style.background = col;
+    }
+  }
+
   sync(match) {
+    this.lastMatch = match;
+    const zh = this.lang === 'zh';
     this.currentMentality = match.mentalityKey;
     const ment = MENTALITIES[match.mentalityKey] ?? MENTALITIES.balanced;
+    const roundLbl = match.getCupRoundInfo().label;
 
-    this.el.competition.textContent = match.cupMode ? `CUP ${match.getCupRoundInfo().label}` : 'FLOODLIGHT CUP';
+    this.el.competition.textContent = match.cupMode
+      ? (zh ? (ROUND_ZH[roundLbl] ?? roundLbl) : `CUP ${roundLbl}`)
+      : (zh ? '泛光灯杯赛' : 'FLOODLIGHT CUP');
     this.el.modeLabel.textContent = match.format.toUpperCase();
     this.el.xgLabel.textContent = `xG ${match.stats.xg.home.toFixed(2)} - ${match.stats.xg.away.toFixed(2)}`;
 
-    // Pass Flow momentum dots
     const flowCount = match.passChain?.team === 'home' ? Math.min(3, match.passChain.count) : 0;
     const dots = '●'.repeat(flowCount) + '○'.repeat(3 - flowCount);
-    this.el.flowBadge.textContent = `FLOW ${dots}`;
+    this.el.flowBadge.textContent = `${zh ? '连传' : 'FLOW'} ${dots}`;
     this.el.flowBadge.classList.toggle('active', flowCount >= 3);
 
-    // Mentality badge with real stamina trade-off
     const stamTag = ment.staminaCost > 1.05 ? ' · STAM ×1.2' : ment.staminaCost < 0.95 ? ' · SAVE STAM' : '';
-    this.el.btnMentality.textContent = `${ment.hotkey} ${ment.label}${stamTag}`;
+    this.el.btnMentality.textContent = zh
+      ? `${ment.hotkey} ${MENT_ZH[ment.key]}`
+      : `${ment.hotkey} ${ment.label}${stamTag}`;
     this.el.btnMentality.style.borderColor = ment.color;
 
     if (match.lastShotKmh > 0) {
@@ -174,11 +287,10 @@ export class MatchHud {
       this.el.shotSpeed.classList.add('hidden');
     }
 
-    // Dynamic club badges & scores
     this.el.homeCode.textContent = TEAMS.home.code;
-    this.el.homeName.textContent = TEAMS.home.name;
+    this.el.homeName.textContent = this.clubName(TEAMS.home);
     this.el.awayCode.textContent = TEAMS.away.code;
-    this.el.awayName.textContent = TEAMS.away.name;
+    this.el.awayName.textContent = this.clubName(TEAMS.away);
     this.el.homeSwatch.style.background = `linear-gradient(135deg, ${TEAMS.home.jersey} 55%, ${TEAMS.home.sash} 55%)`;
     this.el.awaySwatch.style.background = `linear-gradient(135deg, ${TEAMS.away.jersey} 55%, ${TEAMS.away.sash} 55%)`;
 
@@ -187,7 +299,9 @@ export class MatchHud {
     this.el.clock.textContent = match.getFormattedClock();
 
     const ratio = match.matchClock / (match.durationSeconds || 1);
-    this.el.half.textContent = match.phase === PHASE_FULLTIME ? 'FT' : ratio >= 0.5 ? '2ND' : '1ST';
+    this.el.half.textContent = match.phase === PHASE_FULLTIME
+      ? (zh ? '完场' : 'FT')
+      : ratio >= 0.5 ? (zh ? '下半场' : '2ND') : (zh ? '上半场' : '1ST');
 
     const active = match.getControlledPlayer();
     if (active) {
@@ -203,20 +317,8 @@ export class MatchHud {
             : 'linear-gradient(90deg, #ef4444, #fca5a5)';
     }
 
-    // Whole-squad stamina strip
-    if (this.el.squadStamina) {
-      const homeSquad = match.players.filter((p) => p.team === 'home');
-      this.el.squadStamina.innerHTML = homeSquad
-        .map((p) => {
-          const pct = Math.round(p.stamina);
-          const col = pct > 50 ? '#22c55e' : pct > 25 ? '#f59e0b' : '#ef4444';
-          const cls = p.id === match.controlledId ? 'sq-item active' : 'sq-item';
-          return `<div class="${cls}"><span class="sq-num">#${p.num}</span><div class="sq-bar"><div class="sq-fill" style="width:${pct}%;background:${col}"></div></div></div>`;
-        })
-        .join('');
-    }
+    this.syncSquadStamina(match);
 
-    // Crowd roar meter
     const roarPct = Math.round(Math.max(15, Math.min(100, match.crowdExcitement * 100)));
     if (this.el.roarPct) this.el.roarPct.textContent = `${roarPct}%`;
     if (this.el.roarFill) this.el.roarFill.style.width = `${roarPct}%`;
@@ -228,14 +330,19 @@ export class MatchHud {
     this.el.possBar.style.background = TEAMS.home.jersey;
 
     if (match.phase === PHASE_GOAL && match.lastGoal) {
-      this.el.goalTeam.textContent = `${match.lastGoal.teamName} SCORES!`;
-      const chainPrefix = match.passChain && match.passChain.count >= 3 ? `${match.passChain.count}-PASS MOVE • ` : '';
-      this.el.goalScorer.textContent = `${match.lastGoal.scorerName} • ${match.lastGoal.minute}' • ${chainPrefix}${match.lastGoal.speedKmh} KM/H TOP CORNER`;
+      const teamLabel = match.lastGoal.team === 'home' ? this.clubName(TEAMS.home) : this.clubName(TEAMS.away);
+      this.el.goalTeam.textContent = zh ? `${teamLabel} 破门得分！` : `${teamLabel} SCORES!`;
+      const chainPrefix = match.passChain && match.passChain.count >= 3
+        ? (zh ? `${match.passChain.count}脚连传配合 • ` : `${match.passChain.count}-PASS MOVE • `)
+        : '';
+      this.el.goalScorer.textContent = zh
+        ? `${match.lastGoal.scorerName} • ${match.lastGoal.minute}' • ${chainPrefix}${match.lastGoal.speedKmh} KM/H 死角世界波`
+        : `${match.lastGoal.scorerName} • ${match.lastGoal.minute}' • ${chainPrefix}${match.lastGoal.speedKmh} KM/H TOP CORNER`;
       this.el.goalBanner.classList.remove('hidden');
-      if (this.el.goalCamPill) this.el.goalCamPill.classList.remove('hidden');
+      this.el.goalCamPill?.classList.remove('hidden');
     } else {
       this.el.goalBanner.classList.add('hidden');
-      if (this.el.goalCamPill) this.el.goalCamPill.classList.add('hidden');
+      this.el.goalCamPill?.classList.add('hidden');
     }
 
     this.el.titleOverlay.classList.toggle('hidden', match.phase !== PHASE_TITLE);
@@ -247,12 +354,17 @@ export class MatchHud {
   }
 
   syncFulltimeStats(match, poss) {
+    const zh = this.lang === 'zh';
     const h = match.score.home;
     const a = match.score.away;
-    this.el.ftTitle.textContent =
-      h > a ? `${TEAMS.home.name} VICTORY` : a > h ? `${TEAMS.away.name} VICTORY` : 'HARD-FOUGHT DRAW';
-    this.el.ftHomeName.textContent = TEAMS.home.name;
-    this.el.ftAwayName.textContent = TEAMS.away.name;
+    const homeNm = this.clubName(TEAMS.home);
+    const awayNm = this.clubName(TEAMS.away);
+
+    this.el.ftTitle.textContent = h > a
+      ? (zh ? `${homeNm} 获胜！` : `${homeNm} VICTORY`)
+      : a > h ? (zh ? `${awayNm} 获胜` : `${awayNm} VICTORY`) : (zh ? '势均力敌战平' : 'HARD-FOUGHT DRAW');
+    this.el.ftHomeName.textContent = homeNm;
+    this.el.ftAwayName.textContent = awayNm;
     this.el.ftHomeScore.textContent = String(h);
     this.el.ftAwayScore.textContent = String(a);
 
@@ -262,11 +374,9 @@ export class MatchHud {
     this.el.statShotsAway.textContent = `${match.stats.shots.away} (${match.stats.shotsOnTarget.away})`;
 
     const homePassPct = match.stats.passesAttempted.home
-      ? Math.round((match.stats.passesCompleted.home / match.stats.passesAttempted.home) * 100)
-      : 84;
+      ? Math.round((match.stats.passesCompleted.home / match.stats.passesAttempted.home) * 100) : 84;
     const awayPassPct = match.stats.passesAttempted.away
-      ? Math.round((match.stats.passesCompleted.away / match.stats.passesAttempted.away) * 100)
-      : 76;
+      ? Math.round((match.stats.passesCompleted.away / match.stats.passesAttempted.away) * 100) : 76;
 
     this.el.statPassHome.textContent = `${homePassPct}%`;
     this.el.statPassAway.textContent = `${awayPassPct}%`;
@@ -276,15 +386,23 @@ export class MatchHud {
     this.el.statTacklesAway.textContent = String(match.stats.tacklesWon.away);
 
     const mvp = [...match.players].sort((x, y) => y.goals - x.goals || (x.team === 'home' ? -1 : 1))[0];
-    const goalText = mvp && mvp.goals > 0 ? `${mvp.goals} GOAL${mvp.goals > 1 ? 'S' : ''}` : 'PLAYMAKER';
-    this.el.ftMvp.textContent = `MVP: #${mvp ? mvp.num : 9} ${mvp ? mvp.name : 'VARGA'} • ${goalText}`;
+    const gTxt = mvp && mvp.goals > 0
+      ? (zh ? `${mvp.goals} 粒进球` : `${mvp.goals} GOAL${mvp.goals > 1 ? 'S' : ''}`)
+      : (zh ? '组织核心' : 'PLAYMAKER');
+    this.el.ftMvp.textContent = `${zh ? '全场最佳' : 'MVP'}: #${mvp ? mvp.num : 9} ${mvp ? mvp.name : 'VARGA'} • ${gTxt}`;
 
     if (match.cupMode && h > a && match.cupRound < 2) {
-      this.el.ftBracket.textContent = match.cupRound === 0 ? 'QF ✓ → SEMIFINAL → FINAL' : 'QF ✓ → SF ✓ → CUP FINAL';
-      this.el.btnRematch.textContent = match.cupRound === 0 ? 'ADVANCE TO SEMIFINAL' : 'PLAY CUP FINAL';
+      this.el.ftBracket.textContent = zh
+        ? (match.cupRound === 0 ? '八强 ✓ → 半决赛 → 决赛' : '八强 ✓ → 半决赛 ✓ → 杯赛决赛')
+        : (match.cupRound === 0 ? 'QF ✓ → SEMIFINAL → FINAL' : 'QF ✓ → SF ✓ → CUP FINAL');
+      this.el.btnRematch.textContent = zh
+        ? (match.cupRound === 0 ? '晋级半决赛' : '晋级杯赛决赛')
+        : (match.cupRound === 0 ? 'ADVANCE TO SEMIFINAL' : 'PLAY CUP FINAL');
     } else {
-      this.el.ftBracket.textContent = match.cupMode && h > a ? '🏆 FLOODLIGHT CUP CHAMPIONS' : 'CUP MATCH COMPLETE';
-      this.el.btnRematch.textContent = 'PLAY REMATCH';
+      this.el.ftBracket.textContent = match.cupMode && h > a
+        ? (zh ? '🏆 泛光灯杯赛总冠军' : '🏆 FLOODLIGHT CUP CHAMPIONS')
+        : (zh ? '比赛结束' : 'CUP MATCH COMPLETE');
+      this.el.btnRematch.textContent = zh ? '再来一局' : 'PLAY REMATCH';
     }
 
     this.drawShotMap(match);
@@ -319,8 +437,7 @@ export class MatchHud {
     ctx.strokeRect(6, h * 0.24, 28, h * 0.52);
     ctx.strokeRect(w - 34, h * 0.24, 28, h * 0.52);
 
-    const shots = match.stats.shotMap ?? [];
-    for (const s of shots) {
+    for (const s of match.stats.shotMap ?? []) {
       const sx = 6 + s.x * (w - 12);
       const sy = 6 + s.y * (h - 12);
       const color = s.team === 'home' ? TEAMS.home.jersey : '#60a5fa';
@@ -332,10 +449,8 @@ export class MatchHud {
         for (let i = 0; i < 10; i++) {
           const r = i % 2 === 0 ? 6.5 : 2.8;
           const a = (i * Math.PI) / 5 - Math.PI / 2;
-          const px = sx + Math.cos(a) * r;
-          const py = sy + Math.sin(a) * r;
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
+          if (i === 0) ctx.moveTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r);
+          else ctx.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r);
         }
         ctx.closePath();
         ctx.fill();

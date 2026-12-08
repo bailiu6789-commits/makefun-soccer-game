@@ -71,6 +71,13 @@ export class InputController {
     });
 
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.mouseHeldRight = false;
+      this.passQueued = false;
+      this.tackleQueued = false;
+      this.shotReleasedQueued = false;
+    });
   }
 
   sample(controlledPlayer) {
