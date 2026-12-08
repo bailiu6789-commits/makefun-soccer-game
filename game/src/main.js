@@ -1,7 +1,8 @@
-// FLOODLIGHT CUP — Fixed-timestep 60fps main loop wiring input, audio, simulation, and stadium renderers.
+// FLOODLIGHT CUP — Fixed-timestep 60fps loop wiring 2.5D broadcast camera, input, audio, match engine, and renderers.
 import { StadiumAudio } from './audio.js';
-import { PHYSICS, STAGE } from './config.js';
-import { renderEntities } from './entityRenderer.js';
+import { createBroadcastCamera, updateCamera } from './camera.js';
+import { PHYSICS, STAGE, TOURNAMENT_ROUNDS } from './config.js';
+import { renderDockedMinimap, renderEntities } from './entityRenderer.js';
 import { MatchHud } from './hud.js';
 import { InputController } from './input.js';
 import { MatchEngine, PHASE_TITLE } from './match.js';
@@ -10,10 +11,13 @@ import { readShotParam, stageScreenshot } from './shots.js';
 
 const canvas = document.getElementById('pitch-canvas');
 const ctx = canvas.getContext('2d');
+const minimapCanvas = document.getElementById('minimap-canvas');
+const minimapCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
 
+const camera = createBroadcastCamera();
 const audio = new StadiumAudio();
 const pitchRenderer = new PitchRenderer();
-const input = new InputController(canvas);
+const input = new InputController(canvas, camera);
 const match = new MatchEngine(7);
 
 const hud = new MatchHud({
@@ -22,17 +26,24 @@ const hud = new MatchHud({
     if (match.phase === PHASE_TITLE) {
       match.setupRoster();
     }
+    hud.sync(match);
   },
   onStartMatch(cfg) {
     audio.unlock();
     match.configure(cfg);
+    if (match.cupMode) {
+      const round = match.getCupRoundInfo();
+      match.configure({ awayClubKey: round.opponentKey, difficultyKey: round.diff });
+    }
     match.startMatch(Math.floor(Date.now() % 100000));
     hud.sync(match);
   },
   onNextMatch() {
     audio.unlock();
-    if (match.cupMode && match.score.home > match.score.away && match.cupRound < 2) {
-      match.configure({ cupRound: match.cupRound + 1 });
+    if (match.cupMode && match.score.home > match.score.away && match.cupRound < TOURNAMENT_ROUNDS.length - 1) {
+      const nextRound = match.cupRound + 1;
+      const info = TOURNAMENT_ROUNDS[nextRound];
+      match.configure({ cupRound: nextRound, awayClubKey: info.opponentKey, difficultyKey: info.diff });
     }
     match.startMatch(Math.floor(Date.now() % 100000));
     hud.sync(match);
@@ -62,22 +73,24 @@ function renderFrame() {
   ctx.save();
   ctx.clearRect(0, 0, STAGE.width, STAGE.height);
 
-  if (match.cameraZoom > 1.001) {
-    ctx.translate(STAGE.width / 2, STAGE.height / 2);
-    ctx.scale(match.cameraZoom, match.cameraZoom);
-    ctx.translate(-match.cameraFocusX, -match.cameraFocusY);
+  if (camera.zoom > 1.001) {
+    ctx.translate(STAGE.width * 0.5, STAGE.height * 0.5);
+    ctx.scale(camera.zoom, camera.zoom);
+    ctx.translate(-camera.focusX, -camera.focusY);
+  }
+  if (camera.shakeX !== 0 || camera.shakeY !== 0) {
+    ctx.translate(camera.shakeX, camera.shakeY);
   }
 
-  if (match.screenShake > 0.2) {
-    const sx = (Math.sin(match.elapsed * 65) * match.screenShake) * 0.45;
-    const sy = (Math.cos(match.elapsed * 58) * match.screenShake) * 0.45;
-    ctx.translate(sx, sy);
-  }
-
-  pitchRenderer.drawBackground(ctx, match);
-  renderEntities(ctx, match);
-  pitchRenderer.drawGoalsAndFloodlights(ctx, match);
+  pitchRenderer.drawBackground(ctx, camera, match);
+  pitchRenderer.drawGoalsBack(ctx, camera, match);
+  renderEntities(ctx, camera, match);
+  pitchRenderer.drawGoalsFrontAndFloodlights(ctx, camera, match);
   ctx.restore();
+
+  if (minimapCtx) {
+    renderDockedMinimap(minimapCtx, minimapCanvas.width, minimapCanvas.height, match);
+  }
 }
 
 // Check for deterministic screenshot mode (?shot=action|goal|title|fulltime)
@@ -87,7 +100,6 @@ if (shot) {
   hud.sync(match);
   renderFrame();
 } else {
-  // Interactive live 60fps loop
   hud.sync(match);
   renderFrame();
 
@@ -103,6 +115,7 @@ if (shot) {
       const sampled = input.sample(match.getControlledPlayer());
       const events = match.step(PHYSICS.step, sampled);
       handleMatchEvents(events);
+      updateCamera(camera, match, PHYSICS.step);
       accumulator -= PHYSICS.step;
     }
 

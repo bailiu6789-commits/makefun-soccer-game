@@ -1,7 +1,7 @@
-// FLOODLIGHT CUP — Core match simulation engine, stamina, tackles, shots, xG telemetry, particles, and cup mode.
-import { DIFFICULTIES, PHYSICS, PITCH, TEAMS, TOURNAMENT_ROUNDS, createSeededRandom } from './config.js';
+// FLOODLIGHT CUP — Match simulation engine, club/formation/mentality state, stamina, shot map, and celebrations.
+import { CLUBS, DIFFICULTIES, MENTALITIES, PHYSICS, PITCH, TEAMS, TOURNAMENT_ROUNDS, createSeededRandom } from './config.js';
 import { createBall, createGoalNets, kickBall, resetBallToCenter, stepBallPhysics, stepGoalNets } from './physics.js';
-import { computePlayerAI, findBestPassTarget, FORMATIONS, formationPosition } from './tactics.js';
+import { computePlayerAI, findBestPassTarget, FORMATIONS, formationPosition, selectPressingDefender } from './tactics.js';
 
 export const PHASE_TITLE = 'title';
 export const PHASE_KICKOFF = 'kickoff';
@@ -14,28 +14,34 @@ export class MatchEngine {
     this.seed = seed;
     this.rng = createSeededRandom(seed);
     this.format = '5v5';
+    this.formationKey = 'diamond';
+    this.mentalityKey = 'press';
     this.difficultyKey = 'continental';
     this.durationSeconds = 90;
     this.demoMode = false;
-    this.cupMode = false;
+    this.cupMode = true;
     this.cupRound = 0;
+
+    this.homeClubKey = 'solaris';
+    this.awayClubKey = 'ironport';
+    this.syncTeamRefs();
 
     this.phase = PHASE_TITLE;
     this.elapsed = 0;
     this.matchClock = 0;
     this.phaseTimer = 0;
-    this.crowdExcitement = 0.2;
+    this.crowdExcitement = 0.28;
     this.screenShake = 0;
-    this.cameraZoom = 1.0;
-    this.cameraFocusX = PITCH.centerX;
-    this.cameraFocusY = PITCH.centerY;
 
     this.score = { home: 0, away: 0 };
     this.stats = this.createEmptyStats();
     this.lastGoal = null;
     this.lastShotKmh = 0;
+    this.passChain = { team: 'home', count: 0 };
+    this.passHistory = [];
     this.particles = [];
     this.confetti = [];
+    this.flares = [];
     this.events = [];
 
     this.ball = createBall();
@@ -43,8 +49,14 @@ export class MatchEngine {
     this.players = [];
     this.controlledId = null;
     this.passTargetId = null;
+    this.pressingAllyId = null;
 
     this.setupRoster();
+  }
+
+  syncTeamRefs() {
+    TEAMS.home = CLUBS[this.homeClubKey] ?? CLUBS.solaris;
+    TEAMS.away = CLUBS[this.awayClubKey] ?? CLUBS.ironport;
   }
 
   createEmptyStats() {
@@ -56,16 +68,29 @@ export class MatchEngine {
       passesAttempted: { home: 0, away: 0 },
       passesCompleted: { home: 0, away: 0 },
       tacklesWon: { home: 0, away: 0 },
+      shotMap: [],
     };
   }
 
-  configure({ format, difficultyKey, durationSeconds, demoMode, cupMode, cupRound } = {}) {
+  configure({ format, formationKey, mentalityKey, difficultyKey, durationSeconds, demoMode, cupMode, cupRound, homeClubKey, awayClubKey } = {}) {
     if (format) this.format = format;
+    if (formationKey && FORMATIONS[formationKey]) this.formationKey = formationKey;
+    if (mentalityKey && MENTALITIES[mentalityKey]) this.mentalityKey = mentalityKey;
     if (difficultyKey && DIFFICULTIES[difficultyKey]) this.difficultyKey = difficultyKey;
     if (durationSeconds) this.durationSeconds = durationSeconds;
     if (typeof demoMode === 'boolean') this.demoMode = demoMode;
     if (typeof cupMode === 'boolean') this.cupMode = cupMode;
     if (typeof cupRound === 'number') this.cupRound = Math.max(0, Math.min(TOURNAMENT_ROUNDS.length - 1, cupRound));
+    if (homeClubKey && CLUBS[homeClubKey]) {
+      this.homeClubKey = homeClubKey;
+      if (this.awayClubKey === homeClubKey) {
+        this.awayClubKey = homeClubKey === 'ironport' ? 'solaris' : 'ironport';
+      }
+    }
+    if (awayClubKey && CLUBS[awayClubKey] && awayClubKey !== this.homeClubKey) {
+      this.awayClubKey = awayClubKey;
+    }
+    this.syncTeamRefs();
   }
 
   getCupRoundInfo() {
@@ -73,8 +98,9 @@ export class MatchEngine {
   }
 
   setupRoster() {
+    this.syncTeamRefs();
     this.players = [];
-    const layout = FORMATIONS[this.format] ?? FORMATIONS['5v5'];
+    const layout = this.format === '3v3' ? FORMATIONS['3v3'] : (FORMATIONS[this.formationKey] ?? FORMATIONS.diamond);
     for (const teamKey of ['home', 'away']) {
       const teamData = TEAMS[teamKey];
       const rosterPool =
@@ -84,7 +110,7 @@ export class MatchEngine {
 
       layout.forEach((slotDef, slotIdx) => {
         const meta = rosterPool[slotIdx] ?? teamData.roster[slotIdx];
-        const pos = formationPosition(teamKey, slotIdx, this.format, this.ball);
+        const pos = formationPosition(teamKey, slotIdx, this.format, this.ball, this.formationKey, this.mentalityKey);
         this.players.push({
           id: `${teamKey}-${slotIdx}`,
           team: teamKey,
@@ -106,11 +132,12 @@ export class MatchEngine {
           tackleCooldown: 0,
           diveTimer: 0,
           diveDirY: 0,
+          kickAnim: 0,
           pickupLock: 0,
           aiHoldTimer: 0,
           goals: 0,
           assists: 0,
-          stridePhase: slotIdx * 1.1,
+          stridePhase: slotIdx * 1.15,
         });
       });
     }
@@ -124,13 +151,13 @@ export class MatchEngine {
     this.stats = this.createEmptyStats();
     this.matchClock = 0;
     this.elapsed = 0;
-    this.crowdExcitement = 0.25;
-    this.cameraZoom = 1.0;
-    this.cameraFocusX = PITCH.centerX;
-    this.cameraFocusY = PITCH.centerY;
+    this.crowdExcitement = 0.28;
     this.lastShotKmh = 0;
+    this.passChain = { team: 'home', count: 0 };
+    this.passHistory = [];
     this.particles = [];
     this.confetti = [];
+    this.flares = [];
     this.lastGoal = null;
     this.setupRoster();
     this.positionForKickoff('home');
@@ -141,19 +168,20 @@ export class MatchEngine {
   positionForKickoff(kickoffTeam) {
     resetBallToCenter(this.ball);
     for (const p of this.players) {
-      const pos = formationPosition(p.team, p.slot, this.format, this.ball);
+      const pos = formationPosition(p.team, p.slot, this.format, this.ball, this.formationKey, this.mentalityKey);
       p.x = pos.x;
       p.y = pos.y;
       p.vx = 0;
       p.vy = 0;
       p.tackleTimer = 0;
       p.diveTimer = 0;
+      p.kickAnim = 0;
       p.chargingShot = false;
       p.shotCharge = 0;
       p.pickupLock = 0;
       p.aiHoldTimer = 0;
       if (p.role === 'FWD') {
-        p.x = p.team === kickoffTeam ? PITCH.centerX + (p.team === 'home' ? -18 : 18) : PITCH.centerX + (p.team === 'home' ? -96 : 96);
+        p.x = p.team === kickoffTeam ? PITCH.centerX + (p.team === 'home' ? -20 : 20) : PITCH.centerX + (p.team === 'home' ? -98 : 98);
         p.y = PITCH.centerY;
       }
       p.facing = p.team === 'home' ? 0 : Math.PI;
@@ -186,6 +214,7 @@ export class MatchEngine {
     let dx = Math.cos(passer.facing);
     let dy = Math.sin(passer.facing);
     let speed = PHYSICS.passSpeed;
+    let loft = 34;
 
     if (target) {
       const leadX = target.x + target.vx * 0.22 - passer.x;
@@ -193,7 +222,8 @@ export class MatchEngine {
       const dist = Math.hypot(leadX, leadY) || 1;
       dx = leadX / dist;
       dy = leadY / dist;
-      speed = Math.max(410, Math.min(640, dist * 1.75 + 210));
+      speed = Math.max(420, Math.min(640, dist * 1.75 + 210));
+      loft = dist > 260 ? 96 : 36;
       if (passer.team === 'home' && target.role !== 'GK') {
         this.controlledId = target.id;
       }
@@ -201,14 +231,17 @@ export class MatchEngine {
 
     passer.facing = Math.atan2(dy, dx);
     passer.pickupLock = 0.24;
+    passer.kickAnim = 0.24;
     this.stats.passesAttempted[passer.team] += 1;
     this.ball.passOriginTeam = passer.team;
     this.ball.passOriginId = passer.id;
+    this.passHistory.push({ x: passer.x, y: passer.y, team: passer.team });
+    if (this.passHistory.length > 3) this.passHistory.shift();
 
     kickBall(this.ball, {
       vx: dx * speed,
       vy: dy * speed,
-      vz: 24,
+      vz: loft,
       spin: 0,
       team: passer.team,
       playerId: passer.id,
@@ -230,7 +263,6 @@ export class MatchEngine {
     dx /= len;
     dy /= len;
 
-    // Gentle goal assist so angled shots bend cleanly inside the posts
     const toGoalX = goalX - shooter.x;
     const toGoalY = PITCH.centerY - shooter.y;
     const toGoalLen = Math.hypot(toGoalX, toGoalY) || 1;
@@ -243,30 +275,40 @@ export class MatchEngine {
     }
 
     const clampedCharge = Math.max(0.15, Math.min(1, charge));
-    const speed = PHYSICS.minShotSpeed + clampedCharge * (PHYSICS.maxShotSpeed - PHYSICS.minShotSpeed);
-    const loft = 75 + clampedCharge * PHYSICS.maxShotLoft;
-    const computedCurve = curve !== 0 ? curve : (shooter.y < PITCH.centerY ? -1 : 1) * (0.65 + clampedCharge * 0.9);
+    const flowBonus = this.passChain.team === shooter.team && this.passChain.count >= 3 ? 1.12 : 1.0;
+    const speed = (PHYSICS.minShotSpeed + clampedCharge * (PHYSICS.maxShotSpeed - PHYSICS.minShotSpeed)) * flowBonus;
+    const loft = (86 + clampedCharge * PHYSICS.maxShotLoft) * (flowBonus > 1 ? 1.06 : 1.0);
+    const computedCurve = (curve !== 0 ? curve : (shooter.y < PITCH.centerY ? -1 : 1) * (0.68 + clampedCharge * 0.92)) * flowBonus;
 
     shooter.facing = Math.atan2(dy, dx);
     shooter.pickupLock = 0.3;
+    shooter.kickAnim = 0.32;
     shooter.chargingShot = false;
     shooter.shotCharge = 0;
 
     this.stats.shots[shooter.team] += 1;
     const distToGoal = Math.hypot(goalX - shooter.x, PITCH.centerY - shooter.y);
-    const shotXg = Math.max(0.04, Math.min(0.68, (1 - distToGoal / 560) * (0.45 + clampedCharge * 0.35)));
+    const shotXg = Math.max(0.05, Math.min(0.68, (1 - distToGoal / 560) * (0.45 + clampedCharge * 0.35)));
     this.stats.xg[shooter.team] += shotXg;
-    this.lastShotKmh = Math.round(74 + clampedCharge * 48);
+    this.lastShotKmh = Math.round(76 + clampedCharge * 48);
+
+    const shotEntry = {
+      x: (shooter.x - PITCH.left) / PITCH.width,
+      y: (shooter.y - PITCH.top) / PITCH.height,
+      team: shooter.team,
+      scored: false,
+    };
+    this.stats.shotMap.push(shotEntry);
+    this.ball.lastShotRecord = shotEntry;
 
     const towardGoal = isHome ? dx > 0.35 : dx < -0.35;
     if (towardGoal) {
       this.stats.shotsOnTarget[shooter.team] += 1;
-      this.crowdExcitement = Math.min(1, this.crowdExcitement + 0.35);
-      this.screenShake = Math.max(this.screenShake, 3.5 + clampedCharge * 3.5);
+      this.crowdExcitement = Math.min(1, this.crowdExcitement + 0.36);
+      this.screenShake = Math.max(this.screenShake, 3.5 + clampedCharge * 3.8);
     }
 
-    // Spawn golden strike spark burst at the boot
-    this.spawnParticles(this.ball.x, this.ball.y, 12, '#fde047', 165, 0.34, 'spark');
+    this.spawnParticles(this.ball.x, this.ball.y, 14, '#fde047', 175, 0.36, 'spark');
 
     kickBall(this.ball, {
       vx: dx * speed,
@@ -277,36 +319,41 @@ export class MatchEngine {
       playerId: shooter.id,
       isShot: true,
     });
-    this.events.push({ type: 'kick', power: 0.7 + clampedCharge * 0.3 });
+    this.events.push({ type: 'kick', power: 0.72 + clampedCharge * 0.28 });
   }
 
   spawnParticles(x, y, count, color, speedMax, lifeMax, kind = 'turf') {
     for (let i = 0; i < count; i++) {
       const ang = this.rng() * Math.PI * 2;
-      const spd = 25 + this.rng() * speedMax;
+      const spd = 24 + this.rng() * speedMax;
       this.particles.push({
         x: x + (this.rng() - 0.5) * 8,
         y: y + (this.rng() - 0.5) * 8,
+        z: kind === 'spark' ? 4 + this.rng() * 14 : 2,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd,
-        size: kind === 'spark' ? 2.5 + this.rng() * 3.5 : 2 + this.rng() * 3,
+        size: kind === 'spark' ? 2.6 + this.rng() * 3.6 : 2.2 + this.rng() * 3,
         color,
         life: lifeMax * (0.55 + this.rng() * 0.45),
         maxLife: lifeMax,
         kind,
       });
     }
-    if (this.particles.length > 140) {
-      this.particles.splice(0, this.particles.length - 140);
+    if (this.particles.length > 160) {
+      this.particles.splice(0, this.particles.length - 160);
     }
   }
 
   triggerGoal(scoringTeam) {
     this.score[scoringTeam] += 1;
     this.phase = PHASE_GOAL;
-    this.phaseTimer = 2.6;
+    this.phaseTimer = 2.7;
     this.crowdExcitement = 1.0;
-    this.screenShake = 11;
+    this.screenShake = 12;
+
+    if (this.ball.lastShotRecord && this.ball.lastShotRecord.team === scoringTeam) {
+      this.ball.lastShotRecord.scored = true;
+    }
 
     const scorer =
       this.players.find((p) => p.id === this.ball.lastTouchPlayerId && p.team === scoringTeam) ??
@@ -319,28 +366,39 @@ export class MatchEngine {
       teamName: TEAMS[scoringTeam].name,
       scorerName: scorer ? `#${scorer.num} ${scorer.name}` : TEAMS[scoringTeam].name,
       minute,
-      speedKmh: this.lastShotKmh || 108,
+      speedKmh: this.lastShotKmh || 112,
     };
-    this.cameraZoom = 1.06;
-    this.cameraFocusX = scoringTeam === 'home' ? PITCH.right - 220 : PITCH.left + 220;
-    this.cameraFocusY = PITCH.centerY;
 
-    // Spawn stadium celebration confetti
-    const colors = scoringTeam === 'home' ? ['#f5b700', '#d92638', '#ffffff', '#fde047'] : ['#2563eb', '#60a5fa', '#ffffff', '#93c5fd'];
-    const originX = scoringTeam === 'home' ? PITCH.right - 20 : PITCH.left + 20;
-    for (let i = 0; i < 68; i++) {
+    const teamInfo = TEAMS[scoringTeam];
+    const colors = [teamInfo.jersey, teamInfo.sash, '#ffffff', '#fde047'];
+    const originX = scoringTeam === 'home' ? PITCH.right - 16 : PITCH.left + 16;
+    for (let i = 0; i < 82; i++) {
       const ang = this.rng() * Math.PI * 2;
-      const spd = 90 + this.rng() * 340;
+      const spd = 85 + this.rng() * 330;
       this.confetti.push({
-        x: originX + (this.rng() - 0.5) * 80,
-        y: PITCH.centerY + (this.rng() - 0.5) * 140,
+        x: originX + (this.rng() - 0.5) * 90,
+        y: PITCH.centerY + (this.rng() - 0.5) * 150,
+        z: 18 + this.rng() * 68,
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 90,
-        size: 4 + this.rng() * 5,
+        vy: Math.sin(ang) * spd * 0.65,
+        vz: 70 + this.rng() * 140,
+        size: 4.5 + this.rng() * 5,
         rot: this.rng() * Math.PI * 2,
-        vrot: (this.rng() - 0.5) * 11,
+        vrot: (this.rng() - 0.5) * 12,
         color: colors[i % colors.length],
-        life: 1.6 + this.rng() * 1.1,
+        life: 1.7 + this.rng() * 1.1,
+      });
+    }
+
+    // Spawn celebratory stadium flares & glowing smoke behind the scoring end
+    const flareX = scoringTeam === 'home' ? PITCH.right + 56 : PITCH.left - 56;
+    for (let i = 0; i < 6; i++) {
+      this.flares.push({
+        x: flareX,
+        y: PITCH.top + 60 + i * 86,
+        color: i % 2 === 0 ? teamInfo.crowdA : teamInfo.crowdB,
+        life: 2.6,
+        phase: i * 1.3,
       });
     }
 
@@ -350,15 +408,17 @@ export class MatchEngine {
   step(dt, input) {
     this.events.length = 0;
     this.elapsed += dt;
-    this.crowdExcitement = Math.max(0.18, this.crowdExcitement - dt * 0.22);
+    this.crowdExcitement = Math.max(0.2, this.crowdExcitement - dt * 0.2);
     this.screenShake = Math.max(0, this.screenShake - dt * 26);
-    const targetZoom = this.phase === PHASE_GOAL ? 1.05 : this.ball.shotActive ? 1.02 : 1.0;
-    this.cameraZoom += (targetZoom - this.cameraZoom) * Math.min(1, dt * 4.5);
-    this.cameraFocusX += ((this.phase === PHASE_GOAL ? this.cameraFocusX : PITCH.centerX) - this.cameraFocusX) * Math.min(1, dt * 3.5);
-    this.cameraFocusY += ((this.phase === PHASE_GOAL ? this.cameraFocusY : PITCH.centerY) - this.cameraFocusY) * Math.min(1, dt * 3.5);
+
+    if (input.mentality && MENTALITIES[input.mentality]) {
+      this.mentalityKey = input.mentality;
+    }
+
     stepGoalNets(this.nets, dt);
     this.stepParticles(dt);
     this.stepConfetti(dt);
+    this.stepFlares(dt);
 
     if (this.phase === PHASE_TITLE || this.phase === PHASE_FULLTIME) {
       return this.events;
@@ -376,7 +436,6 @@ export class MatchEngine {
       return this.events;
     }
 
-    // Active play clock
     this.matchClock += dt;
     if (this.matchClock >= this.durationSeconds) {
       this.matchClock = this.durationSeconds;
@@ -387,21 +446,24 @@ export class MatchEngine {
 
     const diff = DIFFICULTIES[this.difficultyKey] ?? DIFFICULTIES.continental;
     const controlled = this.getControlledPlayer();
+    const homeMentality = MENTALITIES[this.mentalityKey] ?? MENTALITIES.balanced;
 
-    // Update pass target indicator for HUD & pitch overlay
     if (controlled && this.ball.ownerId === controlled.id) {
       const target = findBestPassTarget(controlled, this.players, input.aimX, input.aimY);
       this.passTargetId = target ? target.id : null;
+      this.pressingAllyId = null;
     } else {
       this.passTargetId = null;
+      const presser = selectPressingDefender('home', this.players, this.ball, this.controlledId);
+      this.pressingAllyId = presser ? presser.id : null;
     }
 
-    // Update each player
     for (const p of this.players) {
       p.pickupLock = Math.max(0, p.pickupLock - dt);
       p.tackleCooldown = Math.max(0, p.tackleCooldown - dt);
       p.tackleTimer = Math.max(0, p.tackleTimer - dt);
       p.diveTimer = Math.max(0, p.diveTimer - dt);
+      p.kickAnim = Math.max(0, p.kickAnim - dt);
       if (this.ball.ownerId === p.id) p.aiHoldTimer += dt;
       else p.aiHoldTimer = 0;
 
@@ -447,29 +509,25 @@ export class MatchEngine {
           } else if (ai.action.type === 'tackle' && p.tackleCooldown <= 0) {
             this.startSlideTackle(p, moveX, moveY);
           } else if (ai.action.type === 'dive') {
-            p.diveTimer = 0.42;
+            p.diveTimer = 0.44;
             p.diveDirY = ai.action.dirY;
             p.vy = ai.action.dirY * 320 * diff.keeperReflex;
           }
         }
       }
 
-      this.integratePlayerMotion(p, moveX, moveY, sprint, dt, isHuman ? 1 : diff.aiSpeed);
+      const staminaMult = p.team === 'home' ? homeMentality.staminaCost : 1.0;
+      this.integratePlayerMotion(p, moveX, moveY, sprint, dt, isHuman ? 1 : diff.aiSpeed, staminaMult);
     }
 
-    // Separate overlapping players gently
     this.resolvePlayerCollisions();
+    this.updateBallPossession();
 
-    // Ball ownership, interceptions, and keeper saves
-    this.updateBallPossession(dt);
-
-    // Step 3D ball physics and detect goal
     const scoredBy = stepBallPhysics(this.ball, this.nets, dt, this.events);
     if (scoredBy) {
       this.triggerGoal(scoredBy);
     }
 
-    // Track possession ticks
     if (this.ball.ownerId) {
       const owner = this.players.find((p) => p.id === this.ball.ownerId);
       if (owner) this.stats.possessionTicks[owner.team] += 1;
@@ -488,10 +546,10 @@ export class MatchEngine {
     p.tackleTimer = PHYSICS.tackleDuration;
     p.tackleCooldown = PHYSICS.tackleCooldown;
     p.stamina = Math.max(0, p.stamina - PHYSICS.staminaDrainTackle);
-    this.spawnParticles(p.x, p.y + 8, 10, '#86efac', 95, 0.36, 'turf');
+    this.spawnParticles(p.x, p.y + 8, 12, '#86efac', 105, 0.38, 'turf');
   }
 
-  integratePlayerMotion(p, moveX, moveY, sprint, dt, speedScale) {
+  integratePlayerMotion(p, moveX, moveY, sprint, dt, speedScale, staminaMult = 1.0) {
     if (p.tackleTimer > 0) {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
@@ -509,9 +567,9 @@ export class MatchEngine {
       const canSprint = sprint && moving && p.stamina > 6;
 
       if (canSprint) {
-        p.stamina = Math.max(0, p.stamina - PHYSICS.staminaDrainSprint * dt);
-        if (this.rng() < 0.22) {
-          this.spawnParticles(p.x, p.y + 10, 1, '#a7f3d0', 42, 0.28, 'turf');
+        p.stamina = Math.max(0, p.stamina - PHYSICS.staminaDrainSprint * staminaMult * dt);
+        if (this.rng() < 0.24) {
+          this.spawnParticles(p.x, p.y + 10, 1, '#a7f3d0', 44, 0.28, 'turf');
         }
       } else {
         const rate = moving ? PHYSICS.staminaRecover : PHYSICS.staminaRecoverIdle;
@@ -533,11 +591,10 @@ export class MatchEngine {
 
       if (moving) {
         p.facing = Math.atan2(ny, nx);
-        p.stridePhase += Math.hypot(p.vx, p.vy) * dt * 0.065;
+        p.stridePhase += Math.hypot(p.vx, p.vy) * dt * 0.068;
       }
     }
 
-    // Clamp to playable touchlines
     const margin = PHYSICS.playerRadius + 2;
     p.x = Math.max(PITCH.left + margin, Math.min(PITCH.right - margin, p.x));
     p.y = Math.max(PITCH.top + margin, Math.min(PITCH.bottom - margin, p.y));
@@ -570,7 +627,6 @@ export class MatchEngine {
     const owner = ball.ownerId ? this.players.find((p) => p.id === ball.ownerId) : null;
 
     if (owner) {
-      // Keep ball neatly cushioned in front of carrier's boots
       const offset = PHYSICS.playerRadius + PHYSICS.ballRadius + 2;
       ball.x = owner.x + Math.cos(owner.facing) * offset;
       ball.y = owner.y + Math.sin(owner.facing) * offset;
@@ -580,10 +636,9 @@ export class MatchEngine {
       ball.vz = 0;
       ball.rollAngle += Math.hypot(owner.vx, owner.vy) * 0.0012;
 
-      // Check tackles & dispossessions
       for (const opp of this.players) {
         if (opp.team === owner.team || opp.pickupLock > 0) continue;
-        const reach = opp.tackleTimer > 0 ? 32 : 24;
+        const reach = opp.tackleTimer > 0 ? 34 : 25;
         if (Math.hypot(opp.x - ball.x, opp.y - ball.y) < reach) {
           owner.pickupLock = 0.45;
           owner.chargingShot = false;
@@ -600,25 +655,31 @@ export class MatchEngine {
       return;
     }
 
-    // Free ball pickup or goalkeeper save
     for (const p of this.players) {
       if (p.pickupLock > 0) continue;
-      const maxReachZ = p.role === 'GK' ? 40 : 22;
+      const maxReachZ = p.role === 'GK' ? 46 : 24;
       if (ball.z > maxReachZ) continue;
-      const reach = p.role === 'GK' ? (p.diveTimer > 0 ? 38 : 28) : 23;
+      const reach = p.role === 'GK' ? (p.diveTimer > 0 ? 40 : 28) : 24;
       const dist = Math.hypot(p.x - ball.x, p.y - ball.y);
       if (dist < reach) {
-        // Count completed pass if teammate receives a pass
         if (ball.passActive && ball.passOriginTeam === p.team && ball.passOriginId !== p.id) {
           this.stats.passesCompleted[p.team] += 1;
+          if (this.passChain.team === p.team) {
+            this.passChain.count = Math.min(5, this.passChain.count + 1);
+          } else {
+            this.passChain = { team: p.team, count: 1 };
+            this.passHistory = [{ x: p.x, y: p.y, team: p.team }];
+          }
+        } else if (ball.lastTouchTeam && ball.lastTouchTeam !== p.team) {
+          this.passChain = { team: p.team, count: 0 };
+          this.passHistory = [];
         }
-        // Goalkeeper parry on scorching shots
         const speed = Math.hypot(ball.vx, ball.vy);
         if (p.role === 'GK' && ball.shotActive && speed > 580) {
           const deflectX = p.team === 'home' ? 1 : -1;
-          ball.vx = deflectX * 260;
-          ball.vy = (p.y < PITCH.centerY ? -1 : 1) * 190;
-          ball.vz = 95;
+          ball.vx = deflectX * 265;
+          ball.vy = (p.y < PITCH.centerY ? -1 : 1) * 195;
+          ball.vz = 100;
           ball.shotActive = false;
           p.pickupLock = 0.25;
           this.crowdExcitement = Math.min(1, this.crowdExcitement + 0.4);
@@ -656,11 +717,20 @@ export class MatchEngine {
       const c = this.confetti[i];
       c.x += c.vx * dt;
       c.y += c.vy * dt;
-      c.vy += 240 * dt;
+      c.z = Math.max(0, c.z + c.vz * dt);
+      c.vz -= 210 * dt;
       c.vx *= 0.985;
+      c.vy *= 0.985;
       c.rot += c.vrot * dt;
       c.life -= dt;
       if (c.life <= 0) this.confetti.splice(i, 1);
+    }
+  }
+
+  stepFlares(dt) {
+    for (let i = this.flares.length - 1; i >= 0; i--) {
+      this.flares[i].life -= dt;
+      if (this.flares[i].life <= 0) this.flares.splice(i, 1);
     }
   }
 
