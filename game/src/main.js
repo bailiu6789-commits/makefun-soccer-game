@@ -97,7 +97,7 @@ if (shot) {
   hud.sync(match);
   hud.syncShopButtons();
   // Set camera smoothly for screenshot framing (keep both goals framed on goal shot too!)
-  renderer3d.camPos.set(0, 69, 108);
+  renderer3d.camPos.set(0, 70, 110);
   renderer3d.camLook.set(0, -1, -2);
   renderFrame(0);
 } else {
