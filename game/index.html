@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FLOODLIGHT CUP — Stadium Arcade Soccer</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="stage-shell">
+    <canvas id="pitch-canvas" width="1280" height="800" aria-label="Floodlight Cup Soccer Pitch"></canvas>
+
+    <!-- Top Broadcast Scoreboard HUD -->
+    <header id="broadcast-hud" class="hud-bar" aria-live="polite">
+      <div class="hud-pill hud-meta-left">
+        <span class="live-dot"></span>
+        <span id="hud-competition">FLOODLIGHT CUP</span>
+        <span class="hud-sep">•</span>
+        <span id="hud-mode-label">5v5</span>
+      </div>
+
+      <div class="scoreboard-core">
+        <div class="team-block team-home">
+          <span class="team-swatch home-swatch"></span>
+          <span id="hud-home-code" class="team-code">SOL</span>
+          <span id="hud-home-name" class="team-sub">SOLARIS FC</span>
+        </div>
+        <div class="score-digits">
+          <span id="hud-home-score">0</span>
+          <span class="score-dash">-</span>
+          <span id="hud-away-score">0</span>
+        </div>
+        <div class="team-block team-away">
+          <span id="hud-away-name" class="team-sub">IRONPORT</span>
+          <span id="hud-away-code" class="team-code">IRP</span>
+          <span class="team-swatch away-swatch"></span>
+        </div>
+        <div class="clock-box">
+          <span id="hud-clock">00:00</span>
+          <span id="hud-half">1ST</span>
+        </div>
+      </div>
+
+      <div class="hud-pill hud-meta-right">
+        <span id="hud-difficulty-label">CONTINENTAL</span>
+        <button id="btn-mute" class="icon-btn" type="button" title="Toggle Stadium Audio">SFX ON</button>
+        <button id="btn-menu" class="icon-btn" type="button" title="Match Menu">MENU</button>
+      </div>
+    </header>
+
+    <!-- Bottom Tactical & Controls Bar -->
+    <footer id="tactical-bar" class="tactical-bar">
+      <div class="player-card">
+        <span id="hud-player-num" class="jersey-badge">9</span>
+        <div class="player-info">
+          <div class="player-row">
+            <span id="hud-player-name" class="player-name">VARGA</span>
+            <span id="hud-player-role" class="player-role">FWD</span>
+          </div>
+          <div class="stamina-track">
+            <div id="hud-stamina-fill" class="stamina-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="possession-box">
+        <div class="possession-labels">
+          <span id="hud-poss-home">SOL 50%</span>
+          <span class="poss-title">POSSESSION</span>
+          <span id="hud-poss-away">50% IRP</span>
+        </div>
+        <div class="possession-track">
+          <div id="hud-poss-bar" class="possession-fill"></div>
+        </div>
+      </div>
+
+      <div class="controls-legend">
+        <span class="key-hint"><kbd>WASD</kbd>/<kbd>Mouse</kbd> Move</span>
+        <span class="key-hint"><kbd>SPACE</kbd>/<kbd>LMB</kbd> Pass·Switch</span>
+        <span class="key-hint"><kbd>X</kbd>/<kbd>RMB</kbd> Rising Shot</span>
+        <span class="key-hint"><kbd>C</kbd> Sprint·Tackle</span>
+      </div>
+    </footer>
+
+    <!-- Goal Celebration Banner -->
+    <div id="goal-banner" class="goal-banner hidden" aria-live="assertive">
+      <div class="goal-kicker" id="goal-team-label">SOLARIS FC SCORES!</div>
+      <div class="goal-headline">GOAL!</div>
+      <div class="goal-scorer" id="goal-scorer-label">#9 VARGA • 64'</div>
+    </div>
+
+    <!-- Title / Kickoff Overlay -->
+    <section id="title-overlay" class="modal-overlay hidden">
+      <div class="modal-card title-card">
+        <div class="title-badge">ORIGINAL STADIUM ARCADE SOCCER</div>
+        <h1 class="game-title">FLOODLIGHT <span>CUP</span></h1>
+        <p class="game-subtitle">Shape passing triangles, press lanes, manage stamina, and bend rising strikes under the stadium lights.</p>
+
+        <div class="matchup-strip">
+          <div class="club-pill home-pill">
+            <span class="club-crest home-swatch"></span>
+            <div>
+              <div class="club-name">SOLARIS FC</div>
+              <div class="club-meta">YOU • GOLD &amp; CRIMSON</div>
+            </div>
+          </div>
+          <div class="vs-badge">VS</div>
+          <div class="club-pill away-pill">
+            <span class="club-crest away-swatch"></span>
+            <div>
+              <div class="club-name">IRONPORT SC</div>
+              <div class="club-meta">AI • COBALT &amp; WHITE</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="selector-grid">
+          <div class="selector-group">
+            <label>FORMAT</label>
+            <div class="segmented" id="format-selector">
+              <button type="button" data-format="5v5" class="seg-btn active">5v5 FULL</button>
+              <button type="button" data-format="3v3" class="seg-btn">3v3 TURBO</button>
+            </div>
+          </div>
+          <div class="selector-group">
+            <label>DIFFICULTY</label>
+            <div class="segmented" id="difficulty-selector">
+              <button type="button" data-diff="club" class="seg-btn">CLUB</button>
+              <button type="button" data-diff="continental" class="seg-btn active">CONTINENTAL</button>
+              <button type="button" data-diff="worldcup" class="seg-btn">WORLD CUP</button>
+            </div>
+          </div>
+          <div class="selector-group">
+            <label>MATCH LENGTH</label>
+            <div class="segmented" id="length-selector">
+              <button type="button" data-len="90" class="seg-btn active">90s</button>
+              <button type="button" data-len="150" class="seg-btn">2:30</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="controls-grid">
+          <div><strong>WASD / Arrows / Mouse</strong> — Dribble &amp; Aim</div>
+          <div><strong>Space / Z / LMB</strong> — Pass or Switch Defender</div>
+          <div><strong>Hold X / Shift / RMB</strong> — Charge Rising Curl Shot</div>
+          <div><strong>C Key</strong> — Sprint Boost or Slide Tackle</div>
+        </div>
+
+        <div class="title-actions">
+          <button id="btn-kickoff" class="primary-btn" type="button">KICK OFF MATCH</button>
+          <button id="btn-spectate" class="secondary-btn" type="button">DEMO AI MATCH</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Full-Time Match Summary Overlay -->
+    <section id="fulltime-overlay" class="modal-overlay hidden">
+      <div class="modal-card fulltime-card">
+        <div class="ft-header">
+          <span class="ft-pill">FULL TIME • 90:00</span>
+          <h2 id="ft-result-title" class="ft-title">SOLARIS FC VICTORY</h2>
+        </div>
+
+        <div class="ft-score-banner">
+          <div class="ft-team">
+            <span class="club-crest home-swatch"></span>
+            <span class="ft-club-name">SOLARIS FC</span>
+          </div>
+          <div class="ft-score-numbers">
+            <span id="ft-home-score">3</span>
+            <span class="ft-colon">-</span>
+            <span id="ft-away-score">2</span>
+          </div>
+          <div class="ft-team ft-team-right">
+            <span class="ft-club-name">IRONPORT SC</span>
+            <span class="club-crest away-swatch"></span>
+          </div>
+        </div>
+
+        <div class="ft-stats-table">
+          <div class="stat-row">
+            <span id="stat-poss-home" class="stat-val home-val">56%</span>
+            <span class="stat-name">POSSESSION</span>
+            <span id="stat-poss-away" class="stat-val away-val">44%</span>
+          </div>
+          <div class="stat-row">
+            <span id="stat-shots-home" class="stat-val home-val">11 (7)</span>
+            <span class="stat-name">SHOTS (ON TARGET)</span>
+            <span id="stat-shots-away" class="stat-val away-val">8 (5)</span>
+          </div>
+          <div class="stat-row">
+            <span id="stat-pass-home" class="stat-val home-val">84%</span>
+            <span class="stat-name">PASS ACCURACY</span>
+            <span id="stat-pass-away" class="stat-val away-val">76%</span>
+          </div>
+          <div class="stat-row">
+            <span id="stat-tackles-home" class="stat-val home-val">9</span>
+            <span class="stat-name">TACKLES WON</span>
+            <span id="stat-tackles-away" class="stat-val away-val">6</span>
+          </div>
+        </div>
+
+        <div id="ft-mvp-line" class="ft-mvp">MAN OF THE MATCH: #9 VARGA (SOLARIS FC) — 2 GOALS, 1 ASSIST</div>
+
+        <div class="title-actions">
+          <button id="btn-rematch" class="primary-btn" type="button">PLAY REMATCH</button>
+          <button id="btn-back-menu" class="secondary-btn" type="button">CHANGE MATCH SETUP</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
