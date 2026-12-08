@@ -8,6 +8,7 @@ export class PitchRenderer {
     this.staticCache = null;
     this.floodlightCache = null;
     this.crowdCache = null;
+    this.cachedStadiumId = null;
     this.lastCrowdDraw = -10;
     this.lastCrowdGoal = false;
     this.spectators = this.generateSpectators();
@@ -77,16 +78,15 @@ export class PitchRenderer {
     return list;
   }
 
-  buildStaticCache(cam) {
+  buildStaticCache(cam, stadiumSkin) {
     const off = document.createElement('canvas');
     off.width = STAGE.width;
     off.height = STAGE.height;
     const ctx = off.getContext('2d');
 
-    // Deep night sky & stadium bowl backdrop
     const sky = ctx.createLinearGradient(0, 0, 0, STAGE.height);
-    sky.addColorStop(0, '#07111e');
-    sky.addColorStop(0.24, '#0f2035');
+    sky.addColorStop(0, stadiumSkin.skyTop);
+    sky.addColorStop(0.24, stadiumSkin.skyMid);
     sky.addColorStop(0.65, '#0b1826');
     sky.addColorStop(1, '#060d16');
     ctx.fillStyle = sky;
@@ -143,8 +143,7 @@ export class PitchRenderer {
     ctx.closePath();
     ctx.fill();
 
-    // Stadium turf apron in perspective
-    ctx.fillStyle = '#14532d';
+    ctx.fillStyle = stadiumSkin.apron;
     ctx.beginPath();
     ctx.moveTo(tl.x, tl.y);
     ctx.lineTo(tr.x, tr.y);
@@ -153,7 +152,6 @@ export class PitchRenderer {
     ctx.closePath();
     ctx.fill();
 
-    // Mowed alternating emerald grass stripes in true perspective
     const stripes = 14;
     const stripeW = PITCH.width / stripes;
     for (let i = 0; i < stripes; i++) {
@@ -164,7 +162,7 @@ export class PitchRenderer {
       const p2 = projectPoint(cam, x1, PITCH.bottom, 0);
       const p3 = projectPoint(cam, x0, PITCH.bottom, 0);
 
-      ctx.fillStyle = i % 2 === 0 ? '#1d7e3d' : '#26944b';
+      ctx.fillStyle = i % 2 === 0 ? stadiumSkin.turfA : stadiumSkin.turfB;
       ctx.beginPath();
       ctx.moveTo(p0.x, p0.y);
       ctx.lineTo(p1.x, p1.y);
@@ -322,8 +320,13 @@ export class PitchRenderer {
     ctx.restore();
   }
 
-  drawBackground(ctx, cam, match) {
-    if (!this.staticCache) this.buildStaticCache(cam);
+  drawBackground(ctx, cam, match, cosmetics) {
+    const stadiumSkin = cosmetics.stadium;
+    if (!this.staticCache || this.cachedStadiumId !== stadiumSkin.id) {
+      this.cachedStadiumId = stadiumSkin.id;
+      this.buildStaticCache(cam, stadiumSkin);
+      this.buildFloodlightCache(stadiumSkin);
+    }
     ctx.drawImage(this.staticCache, 0, 0);
     this.drawCrowd(ctx, cam, match);
     this.drawPerimeterLedBoards(ctx, cam, match);
@@ -688,11 +691,12 @@ export class PitchRenderer {
     ctx.restore();
   }
 
-  buildFloodlightCache() {
+  buildFloodlightCache(stadiumSkin) {
     const off = document.createElement('canvas');
     off.width = STAGE.width;
     off.height = STAGE.height;
     const fctx = off.getContext('2d');
+    const beamTint = stadiumSkin?.beam ?? 'rgba(255,250,210,';
 
     const towers = [
       { x: 52, y: 24, tx: 460, ty: 330 },
@@ -701,12 +705,11 @@ export class PitchRenderer {
       { x: STAGE.width - 26, y: STAGE.height - 26, tx: STAGE.width - 410, ty: STAGE.height - 290 },
     ];
 
-    // Pre-bake soft radial glows & volumetric light cones ONCE
     for (const t of towers) {
       const grad = fctx.createRadialGradient(t.x, t.y, 10, t.x, t.y, 440);
-      grad.addColorStop(0, 'rgba(255, 252, 224, 0.30)');
-      grad.addColorStop(0.32, 'rgba(196, 232, 255, 0.10)');
-      grad.addColorStop(1, 'rgba(196, 232, 255, 0)');
+      grad.addColorStop(0, `${beamTint}0.30)`);
+      grad.addColorStop(0.32, `${beamTint}0.10)`);
+      grad.addColorStop(1, `${beamTint}0)`);
       fctx.fillStyle = grad;
       fctx.fillRect(0, 0, STAGE.width, STAGE.height);
 
@@ -716,9 +719,9 @@ export class PitchRenderer {
       const px = (-dy / len) * 112;
       const py = (dx / len) * 112;
       const beam = fctx.createLinearGradient(t.x, t.y, t.tx, t.ty);
-      beam.addColorStop(0, 'rgba(255, 250, 210, 0.17)');
-      beam.addColorStop(0.55, 'rgba(214, 238, 255, 0.06)');
-      beam.addColorStop(1, 'rgba(214, 238, 255, 0)');
+      beam.addColorStop(0, `${beamTint}0.18)`);
+      beam.addColorStop(0.55, `${beamTint}0.06)`);
+      beam.addColorStop(1, `${beamTint}0)`);
 
       fctx.fillStyle = beam;
       fctx.beginPath();

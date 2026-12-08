@@ -171,6 +171,7 @@
         <div class="title-actions">
           <button id="btn-kickoff" class="primary-btn" type="button">KICK OFF MATCH</button>
           <button id="btn-spectate" class="secondary-btn" type="button">WATCH AI DEMO</button>
+          <button id="btn-shop-title" class="shop-btn" type="button">🪙 280 · 💎 2 · SHOP</button>
         </div>
       </div>
     </section>
@@ -236,10 +237,46 @@
           </div>
         </div>
 
+        <div id="ft-reward-pill" class="ft-reward-pill">MATCH REWARD: +220 🪙 · +1 💎</div>
         <div class="title-actions">
           <button id="btn-rematch" class="primary-btn" type="button">PLAY CUP FINAL</button>
+          <button id="btn-shop-ft" class="shop-btn" type="button">🪙 280 · SHOP</button>
           <button id="btn-back-menu" class="secondary-btn" type="button">CHANGE MATCH SETUP</button>
         </div>
+      </div>
+    </section>
+
+    <!-- Locker Room Skins & Dual-Currency Exchange Modal -->
+    <section id="shop-overlay" class="modal-overlay hidden">
+      <div class="modal-card shop-card">
+        <div class="shop-header">
+          <div>
+            <div id="lbl-shop-kicker" class="title-badge">LOCKER ROOM &amp; EXCHANGE</div>
+            <h2 id="lbl-shop-title" class="shop-title">SKINS &amp; CURRENCY EXCHANGE</h2>
+          </div>
+          <div class="shop-balances">
+            <span id="shop-coins" class="bal-pill bal-coins">🪙 280</span>
+            <span id="shop-gems" class="bal-pill bal-gems">💎 2</span>
+            <button id="btn-shop-close" class="icon-btn" type="button">✕</button>
+          </div>
+        </div>
+
+        <div class="exchange-bar">
+          <span id="lbl-exchange" class="ex-label">CURRENCY EXCHANGE</span>
+          <button id="btn-ex-g2c" class="ex-btn" type="button">1 💎 → 150 🪙</button>
+          <button id="btn-ex-c2g" class="ex-btn" type="button">160 🪙 → 1 💎</button>
+          <span id="shop-toast" class="shop-toast"></span>
+        </div>
+
+        <div class="segmented shop-tabs" id="shop-tabs">
+          <button type="button" data-cat="ball" class="seg-btn active">BALLS</button>
+          <button type="button" data-cat="kit" class="seg-btn">KITS</button>
+          <button type="button" data-cat="stadium" class="seg-btn">STADIUMS</button>
+          <button type="button" data-cat="fx" class="seg-btn">GOAL FX</button>
+          <button type="button" data-cat="training" class="seg-btn">TRAINING</button>
+        </div>
+
+        <div id="shop-grid" class="shop-grid"></div>
       </div>
     </section>
   </div>

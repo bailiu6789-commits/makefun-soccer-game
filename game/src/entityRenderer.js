@@ -3,20 +3,19 @@ import { projectPoint } from './camera.js';
 import { PHYSICS, PITCH, TEAMS } from './config.js';
 import { PHASE_FULLTIME, PHASE_GOAL, PHASE_TITLE } from './match.js';
 
-export function renderEntities(ctx, cam, match) {
+export function renderEntities(ctx, cam, match, cosmetics) {
   drawTacticalOverlays(ctx, cam, match);
   drawShockwaves(ctx, cam, match.shockwaves);
   drawParticles(ctx, cam, match.particles);
-  drawBallTrail(ctx, cam, match.ball);
+  drawBallTrail(ctx, cam, match.ball, cosmetics.ball);
 
-  // Depth-sort athletes & ball by world Y so foreground athletes overlap background ones cleanly
   const drawList = match.players.map((p) => ({ kind: 'player', y: p.y, obj: p }));
   drawList.push({ kind: 'ball', y: match.ball.y + 4, obj: match.ball });
   drawList.sort((a, b) => a.y - b.y);
 
   for (const item of drawList) {
-    if (item.kind === 'player') drawAthlete(ctx, cam, item.obj, match);
-    else drawBall3D(ctx, cam, item.obj);
+    if (item.kind === 'player') drawAthlete(ctx, cam, item.obj, match, cosmetics.kit);
+    else drawBall3D(ctx, cam, item.obj, cosmetics.ball);
   }
 
   drawConfetti(ctx, cam, match.confetti);
@@ -214,10 +213,12 @@ function drawTacticalOverlays(ctx, cam, match) {
   ctx.restore();
 }
 
-function drawAthlete(ctx, cam, p, match) {
+function drawAthlete(ctx, cam, p, match, kitSkin) {
   const foot = projectPoint(cam, p.x, p.y, 0);
   const sc = foot.scale * 1.16;
-  const team = TEAMS[p.team];
+  const baseTeam = TEAMS[p.team];
+  const ov = p.team === 'home' && kitSkin?.override ? kitSkin.override : null;
+  const team = ov ? { ...baseTeam, ...ov } : baseTeam;
   const isKeeper = p.role === 'GK';
   const kitColor = isKeeper ? team.keeper : team.jersey;
   const speed = Math.hypot(p.vx, p.vy);
@@ -454,11 +455,10 @@ function drawAthlete(ctx, cam, p, match) {
   ctx.restore();
 }
 
-function drawBallTrail(ctx, cam, ball) {
+function drawBallTrail(ctx, cam, ball, ballSkin) {
   if (ball.trail.length < 2) return;
   ctx.save();
 
-  // Dashed ground-projection line under airborne passes & rising shots so 3D loft reads instantly!
   const hasElevation = ball.trail.some((pt) => pt.z > 6);
   if (hasElevation) {
     ctx.strokeStyle = 'rgba(15, 23, 42, 0.42)';
@@ -474,7 +474,8 @@ function drawBallTrail(ctx, cam, ball) {
     ctx.setLineDash([]);
   }
 
-  // Luminous 3D curved trajectory ribbon in the air
+  const passPrefix = ballSkin?.trail ?? 'rgba(186,230,253,';
+  const shotPrefix = ballSkin?.shotTrail ?? 'rgba(253,224,71,';
   for (let i = 1; i < ball.trail.length; i++) {
     const prev = projectPoint(cam, ball.trail[i - 1].x, ball.trail[i - 1].y, ball.trail[i - 1].z);
     const curr = projectPoint(cam, ball.trail[i].x, ball.trail[i].y, ball.trail[i].z);
@@ -482,9 +483,7 @@ function drawBallTrail(ctx, cam, ball) {
     const alpha = Math.max(0, (1 - ball.trail[i].age / 0.45) * (ball.trail[i].shot ? 0.92 : 0.72));
     const width = (ball.trail[i].shot ? 14 : 9) * t * curr.scale;
 
-    ctx.strokeStyle = ball.trail[i].shot
-      ? `rgba(253, 224, 71, ${alpha})`
-      : `rgba(186, 230, 253, ${alpha})`;
+    ctx.strokeStyle = `${ball.trail[i].shot ? shotPrefix : passPrefix}${alpha})`;
     ctx.lineWidth = width;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -495,14 +494,13 @@ function drawBallTrail(ctx, cam, ball) {
   ctx.restore();
 }
 
-function drawBall3D(ctx, cam, ball) {
+function drawBall3D(ctx, cam, ball, ballSkin) {
   const ground = projectPoint(cam, ball.x, ball.y, 0);
   const air = projectPoint(cam, ball.x, ball.y, ball.z);
   const r = Math.max(2, PHYSICS.ballRadius * air.scale * (1.22 + Math.min(0.4, ball.z / 130)));
 
   ctx.save();
 
-  // Separate dark elliptical ground shadow anchored at wz = 0
   const shadowScale = Math.max(0.5, 1.1 - ball.z / 160) * ground.scale;
   const shadowAlpha = Math.max(0.24, 0.56 - ball.z / 210);
   ctx.fillStyle = `rgba(0, 0, 0, ${shadowAlpha})`;
@@ -510,10 +508,9 @@ function drawBall3D(ctx, cam, ball) {
   ctx.ellipse(ground.x + 2, ground.y + 3, PHYSICS.ballRadius * shadowScale * 1.25, PHYSICS.ballRadius * shadowScale * 0.65, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Luminous speed halo when ball is rising or moving fast
   if (ball.shotActive || ball.passActive || ball.z > 8) {
     const glow = ctx.createRadialGradient(air.x, air.y, r * 0.25, air.x, air.y, r * 2.5);
-    glow.addColorStop(0, ball.shotActive ? 'rgba(254, 240, 138, 0.72)' : 'rgba(186, 230, 253, 0.52)');
+    glow.addColorStop(0, `${ball.shotActive ? (ballSkin?.shotTrail ?? 'rgba(254,240,138,') : (ballSkin?.trail ?? 'rgba(186,230,253,')}0.72)`);
     glow.addColorStop(1, 'rgba(254, 240, 138, 0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
@@ -521,10 +518,9 @@ function drawBall3D(ctx, cam, ball) {
     ctx.fill();
   }
 
-  // High-contrast paneled soccer ball
   const ballGrad = ctx.createRadialGradient(air.x - r * 0.3, air.y - r * 0.3, 1, air.x, air.y, r);
   ballGrad.addColorStop(0, '#ffffff');
-  ballGrad.addColorStop(0.75, '#f1f5f9');
+  ballGrad.addColorStop(0.68, ballSkin?.primary ?? '#f1f5f9');
   ballGrad.addColorStop(1, '#94a3b8');
 
   ctx.fillStyle = ballGrad;
@@ -538,7 +534,7 @@ function drawBall3D(ctx, cam, ball) {
   ctx.save();
   ctx.translate(air.x, air.y);
   ctx.rotate(ball.rollAngle);
-  ctx.fillStyle = '#0f172a';
+  ctx.fillStyle = ballSkin?.panel ?? '#0f172a';
   ctx.beginPath();
   for (let i = 0; i < 5; i++) {
     const a = (i * Math.PI * 2) / 5 - Math.PI / 2;

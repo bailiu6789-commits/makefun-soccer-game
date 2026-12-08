@@ -36,6 +36,9 @@ export class MatchEngine {
 
     this.score = { home: 0, away: 0 };
     this.stats = this.createEmptyStats();
+    this.goalFx = null;
+    this.homeBonuses = { paceMult: 1, shotMult: 1, staminaDrainMult: 1, staminaRecMult: 1, passSpeedMult: 1 };
+    this.rewardPaid = false;
     this.lastGoal = null;
     this.lastShotKmh = 0;
     this.passChain = { team: 'home', count: 0 };
@@ -70,6 +73,7 @@ export class MatchEngine {
       passesAttempted: { home: 0, away: 0 },
       passesCompleted: { home: 0, away: 0 },
       tacklesWon: { home: 0, away: 0 },
+      flowGoals: 0,
       shotMap: [],
     };
   }
@@ -153,6 +157,7 @@ export class MatchEngine {
     this.stats = this.createEmptyStats();
     this.matchClock = 0;
     this.elapsed = 0;
+    this.rewardPaid = false;
     this.crowdExcitement = 0.28;
     this.lastShotKmh = 0;
     this.passChain = { team: 'home', count: 0 };
@@ -241,9 +246,10 @@ export class MatchEngine {
     this.passHistory.push({ x: passer.x, y: passer.y, team: passer.team });
     if (this.passHistory.length > 3) this.passHistory.shift();
 
+    const passBoost = passer.team === 'home' ? this.homeBonuses.passSpeedMult : 1;
     kickBall(this.ball, {
-      vx: dx * speed,
-      vy: dy * speed,
+      vx: dx * speed * passBoost,
+      vy: dy * speed * passBoost,
       vz: loft,
       spin: 0,
       team: passer.team,
@@ -279,9 +285,10 @@ export class MatchEngine {
 
     const clampedCharge = Math.max(0.15, Math.min(1, charge));
     const flowBonus = this.passChain.team === shooter.team && this.passChain.count >= 3 ? 1.12 : 1.0;
-    const speed = (PHYSICS.minShotSpeed + clampedCharge * (PHYSICS.maxShotSpeed - PHYSICS.minShotSpeed)) * flowBonus;
+    const shotBoost = shooter.team === 'home' ? this.homeBonuses.shotMult : 1.0;
+    const speed = (PHYSICS.minShotSpeed + clampedCharge * (PHYSICS.maxShotSpeed - PHYSICS.minShotSpeed)) * flowBonus * shotBoost;
     const loft = (86 + clampedCharge * PHYSICS.maxShotLoft) * (flowBonus > 1 ? 1.06 : 1.0);
-    const computedCurve = (curve !== 0 ? curve : (shooter.y < PITCH.centerY ? -1 : 1) * (0.68 + clampedCharge * 0.92)) * flowBonus;
+    const computedCurve = (curve !== 0 ? curve : (shooter.y < PITCH.centerY ? -1 : 1) * (0.68 + clampedCharge * 0.92)) * flowBonus * shotBoost;
 
     shooter.facing = Math.atan2(dy, dx);
     shooter.pickupLock = 0.3;
@@ -375,8 +382,15 @@ export class MatchEngine {
     };
 
     const teamInfo = TEAMS[scoringTeam];
-    const colors = [teamInfo.jersey, teamInfo.sash, '#ffffff', '#fde047'];
+    const fx = this.goalFx;
+    const colors = fx?.colors ?? [teamInfo.jersey, teamInfo.sash, '#ffffff', '#fde047'];
+    if (scoringTeam === 'home' && this.passChain?.team === 'home' && this.passChain.count >= 3) {
+      this.stats.flowGoals = (this.stats.flowGoals ?? 0) + 1;
+    }
     const originX = scoringTeam === 'home' ? PITCH.right - 16 : PITCH.left + 16;
+    if (fx?.doubleShock) {
+      this.shockwaves.push({ x: originX, y: PITCH.centerY, z: 16, radius: 14, maxRadius: 96, life: 0.42, maxLife: 0.42, color: fx.shock });
+    }
     for (let i = 0; i < 82; i++) {
       const ang = this.rng() * Math.PI * 2;
       const spd = 85 + this.rng() * 330;
@@ -451,6 +465,7 @@ export class MatchEngine {
       this.matchClock = this.durationSeconds;
       this.phase = PHASE_FULLTIME;
       this.events.push({ type: 'whistle', long: true });
+      this.events.push({ type: 'fulltime' });
       return this.events;
     }
 
@@ -526,8 +541,9 @@ export class MatchEngine {
         }
       }
 
-      const staminaMult = p.team === 'home' ? homeMentality.staminaCost : 1.0;
-      this.integratePlayerMotion(p, moveX, moveY, sprint, dt, isHuman ? 1 : diff.aiSpeed, staminaMult);
+      const staminaMult = p.team === 'home' ? homeMentality.staminaCost * this.homeBonuses.staminaDrainMult : 1.0;
+      const paceScale = p.team === 'home' ? (isHuman ? 1 : diff.aiSpeed) * this.homeBonuses.paceMult : diff.aiSpeed;
+      this.integratePlayerMotion(p, moveX, moveY, sprint, dt, paceScale, staminaMult);
     }
 
     this.resolvePlayerCollisions();
@@ -583,7 +599,8 @@ export class MatchEngine {
           this.spawnParticles(p.x, p.y + 10, 1, '#a7f3d0', 44, 0.28, 'turf');
         }
       } else {
-        const rate = moving ? PHYSICS.staminaRecover : PHYSICS.staminaRecoverIdle;
+        const recBoost = p.team === 'home' ? this.homeBonuses.staminaRecMult : 1.0;
+        const rate = (moving ? PHYSICS.staminaRecover : PHYSICS.staminaRecoverIdle) * recBoost;
         p.stamina = Math.min(100, p.stamina + rate * dt);
       }
 

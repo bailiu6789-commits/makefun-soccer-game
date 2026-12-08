@@ -230,3 +230,53 @@ kbd {
   background: rgba(34, 197, 94, 0.16); border: 1px solid rgba(34, 197, 94, 0.42);
   color: #bbf7d0; font-size: 10.5px; font-weight: 800; letter-spacing: 0.05em;
 }
+.shop-btn {
+  border: 1px solid rgba(250, 204, 21, 0.55); border-radius: 10px; padding: 11px 18px;
+  background: rgba(245, 183, 0, 0.16); color: #fef08a; font-size: 13px; font-weight: 900;
+  letter-spacing: 0.05em; cursor: pointer; white-space: nowrap;
+}
+.shop-btn:hover { background: rgba(245, 183, 0, 0.28); }
+.ft-reward-pill {
+  display: inline-block; margin-bottom: 12px; padding: 5px 14px; border-radius: 999px;
+  background: rgba(245, 183, 0, 0.18); border: 1px solid rgba(250, 204, 21, 0.5);
+  color: #fde047; font-size: 11.5px; font-weight: 900; letter-spacing: 0.08em;
+}
+.shop-card { width: 700px; text-align: left; }
+.shop-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.shop-title { font-size: 24px; font-weight: 900; letter-spacing: 0.04em; margin-top: 4px; }
+.shop-balances { display: flex; align-items: center; gap: 8px; }
+.bal-pill {
+  padding: 5px 11px; border-radius: 999px; font-size: 13px; font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.bal-coins { background: rgba(245, 183, 0, 0.2); border: 1px solid rgba(250, 204, 21, 0.55); color: #fde047; }
+.bal-gems { background: rgba(56, 189, 248, 0.2); border: 1px solid rgba(56, 189, 248, 0.55); color: #7dd3fc; }
+.exchange-bar {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14); margin-bottom: 12px;
+}
+.ex-label { font-size: 10.5px; font-weight: 800; letter-spacing: 0.1em; color: var(--text-muted); margin-right: 4px; }
+.ex-btn {
+  padding: 5px 11px; border-radius: 7px; border: 1px solid rgba(250, 204, 21, 0.5);
+  background: rgba(245, 183, 0, 0.18); color: #fef08a; font-size: 11px; font-weight: 900; cursor: pointer;
+}
+.ex-btn:hover { background: rgba(245, 183, 0, 0.32); }
+.shop-toast { margin-left: auto; font-size: 11px; font-weight: 800; color: #86efac; }
+.shop-tabs { margin-bottom: 12px; }
+.shop-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.skin-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 11px 13px; border-radius: 10px; background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.skin-item.equipped { border-color: #22c55e; background: rgba(34, 197, 94, 0.14); }
+.skin-left { display: flex; align-items: center; gap: 10px; }
+.skin-swatch { width: 32px; height: 32px; border-radius: 8px; border: 2px solid rgba(255, 255, 255, 0.35); flex-shrink: 0; }
+.skin-name { font-size: 13px; font-weight: 900; }
+.skin-price { font-size: 11px; font-weight: 800; color: var(--text-muted); margin-top: 2px; }
+.skin-act {
+  border: none; border-radius: 7px; padding: 7px 12px; font-size: 11px; font-weight: 900; cursor: pointer;
+  background: var(--home-primary); color: #0b1120; white-space: nowrap;
+}
+.skin-act.owned { background: rgba(255, 255, 255, 0.16); color: #f8fafc; }
+.skin-act.active { background: #22c55e; color: #052e16; }

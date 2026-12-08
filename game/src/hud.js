@@ -1,6 +1,7 @@
 // FLOODLIGHT CUP — Broadcast HUD, zero-thrash squad stamina DOM, bilingual 中文/EN toggle, Shot Map & Cup progression.
 import { MENTALITIES, TEAMS } from './config.js';
 import { PHASE_FULLTIME, PHASE_GOAL, PHASE_TITLE } from './match.js';
+import { exchangeCoinsToGems, exchangeGemsToCoins, getClubRankInfo, purchaseOrEquipSkin, purchaseUpgrade, SKIN_CATALOG, UPGRADE_CATALOG, UPGRADE_COSTS } from './shop.js';
 
 const MENTALITY_ORDER = ['press', 'balanced', 'counter'];
 const CLUB_ZH = { solaris: '索拉里斯 FC', ironport: '铁港竞技', valecrest: '瓦莱克雷斯特', harborline: '海港联' };
@@ -72,6 +73,17 @@ export class MatchHud {
       btnSpectate: document.getElementById('btn-spectate'),
       btnRematch: document.getElementById('btn-rematch'),
       btnBackMenu: document.getElementById('btn-back-menu'),
+      btnShopTitle: document.getElementById('btn-shop-title'),
+      btnShopFt: document.getElementById('btn-shop-ft'),
+      ftRewardPill: document.getElementById('ft-reward-pill'),
+      shopOverlay: document.getElementById('shop-overlay'),
+      shopCoins: document.getElementById('shop-coins'),
+      shopGems: document.getElementById('shop-gems'),
+      shopToast: document.getElementById('shop-toast'),
+      shopGrid: document.getElementById('shop-grid'),
+      btnShopClose: document.getElementById('btn-shop-close'),
+      btnExG2C: document.getElementById('btn-ex-g2c'),
+      btnExC2G: document.getElementById('btn-ex-c2g'),
     };
 
     this.selectedClub = 'solaris';
@@ -81,6 +93,8 @@ export class MatchHud {
     this.selectedDiff = 'continental';
     this.currentMentality = 'press';
     this.muted = false;
+    this.shopCat = 'ball';
+    this.locker = callbacks.locker;
 
     this.bindControls();
   }
@@ -150,6 +164,149 @@ export class MatchHud {
       this.muted = this.callbacks.onToggleMute();
       this.el.btnMute.textContent = this.lang === 'zh' ? (this.muted ? '静音' : '音效') : (this.muted ? 'MUTE' : 'SFX');
     });
+
+    const openShop = () => {
+      this.el.shopOverlay?.classList.remove('hidden');
+      this.renderShop();
+    };
+    this.el.btnShopTitle?.addEventListener('click', openShop);
+    this.el.btnShopFt?.addEventListener('click', openShop);
+    this.el.btnShopClose?.addEventListener('click', () => {
+      this.el.shopOverlay?.classList.add('hidden');
+    });
+
+    this.bindSegmented('shop-tabs', 'cat', (cat) => {
+      this.shopCat = cat;
+      this.renderShop();
+    });
+
+    this.el.btnExG2C?.addEventListener('click', () => {
+      const res = exchangeGemsToCoins(this.locker);
+      this.showShopToast(res.ok ? (this.lang === 'zh' ? '兑换成功：+150 金币' : 'Exchanged: +150 Coins!') : (this.lang === 'zh' ? '奖杯币不足' : 'Need 1 💎'));
+      this.renderShop();
+      this.syncShopButtons();
+    });
+
+    this.el.btnExC2G?.addEventListener('click', () => {
+      const res = exchangeCoinsToGems(this.locker);
+      this.showShopToast(res.ok ? (this.lang === 'zh' ? '兑换成功：+1 奖杯币' : 'Exchanged: +1 Gem!') : (this.lang === 'zh' ? '金币不足 (需160)' : 'Need 160 🪙'));
+      this.renderShop();
+      this.syncShopButtons();
+    });
+  }
+
+  showShopToast(msg) {
+    if (this.el.shopToast) this.el.shopToast.textContent = msg;
+  }
+
+  syncShopButtons() {
+    if (!this.locker) return;
+    const zh = this.lang === 'zh';
+    if (this.el.btnShopTitle) this.el.btnShopTitle.textContent = `🪙 ${this.locker.coins} · 💎 ${this.locker.gems} · ${zh ? '皮肤商店' : 'SHOP'}`;
+    if (this.el.btnShopFt) this.el.btnShopFt.textContent = `🪙 ${this.locker.coins} · ${zh ? '皮肤商店' : 'SHOP'}`;
+    if (this.el.shopCoins) this.el.shopCoins.textContent = `🪙 ${this.locker.coins}`;
+    if (this.el.shopGems) this.el.shopGems.textContent = `💎 ${this.locker.gems}`;
+  }
+
+  renderShop() {
+    if (!this.el.shopGrid || !this.locker) return;
+    const zh = this.lang === 'zh';
+    this.syncShopButtons();
+    const set = (id, t) => { const n = document.getElementById(id); if (n) n.textContent = t; };
+    const { cur, next } = getClubRankInfo(this.locker);
+    const rankStr = zh ? `LV.${cur.lv} ${cur.zh} (${this.locker.clubXp}${next ? `/${next.xp}` : ''} XP)` : `LV.${cur.lv} ${cur.en} (${this.locker.clubXp}${next ? `/${next.xp}` : ''} XP)`;
+    set('lbl-shop-kicker', rankStr);
+    set('lbl-shop-title', zh ? '皮肤商店 · 成长训练 · 货币兑换' : 'SKINS · TRAINING · EXCHANGE');
+    set('lbl-exchange', zh ? '双向货币兑换' : 'CURRENCY EXCHANGE');
+    const tabLabels = zh ? ['足球皮肤', '主场球衣', '球场主题', '进球特效', '成长训练'] : ['BALLS', 'KITS', 'STADIUMS', 'GOAL FX', 'TRAINING'];
+    document.querySelectorAll('#shop-tabs .seg-btn').forEach((b, i) => { if (tabLabels[i]) b.textContent = tabLabels[i]; });
+
+    this.el.shopGrid.textContent = '';
+    if (this.shopCat === 'training') {
+      for (const up of UPGRADE_CATALOG) {
+        const lv = this.locker.upgrades[up.key] ?? 0;
+        const max = lv >= 5;
+        const cost = max ? 0 : UPGRADE_COSTS[lv];
+        const card = document.createElement('div');
+        card.className = max ? 'skin-item equipped' : 'skin-item';
+        const left = document.createElement('div');
+        left.className = 'skin-left';
+        const sw = document.createElement('span');
+        sw.className = 'skin-swatch';
+        const [c1, c2] = up.preview.split(',');
+        sw.style.background = `linear-gradient(135deg, ${c1} 52%, ${c2} 52%)`;
+        const info = document.createElement('div');
+        const nm = document.createElement('div');
+        nm.className = 'skin-name';
+        nm.textContent = `${zh ? up.zh : up.en} · ${'■'.repeat(lv)}${'□'.repeat(5 - lv)} LV.${lv}/5`;
+        const pr = document.createElement('div');
+        pr.className = 'skin-price';
+        pr.textContent = zh ? up.descZh : up.descEn;
+        info.append(nm, pr);
+        left.append(sw, info);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = max ? 'skin-act active' : 'skin-act';
+        btn.textContent = max ? (zh ? '已满级' : 'MAX') : `${zh ? '升级' : 'UPGRADE'} ${cost} 🪙`;
+        btn.addEventListener('click', () => {
+          const res = purchaseUpgrade(this.locker, up.key);
+          if (!res.ok) {
+            this.showShopToast(res.reason === 'max' ? (zh ? '该属性已满级' : 'Already MAX level') : (zh ? '金币不足，可用上方货币兑换！' : 'Need more Coins — use Exchange above!'));
+            return;
+          }
+          this.showShopToast(zh ? `${up.zh} 升至 LV.${res.level}！` : `${up.en} upgraded to LV.${res.level}!`);
+          this.callbacks.onCosmeticsChange?.();
+          this.renderShop();
+        });
+        card.append(left, btn);
+        this.el.shopGrid.appendChild(card);
+      }
+      return;
+    }
+
+    const items = SKIN_CATALOG[this.shopCat] ?? [];
+    for (const item of items) {
+      const owned = this.locker.owned[this.shopCat].includes(item.id);
+      const equipped = this.locker.equipped[this.shopCat] === item.id;
+      const card = document.createElement('div');
+      card.className = equipped ? 'skin-item equipped' : 'skin-item';
+
+      const left = document.createElement('div');
+      left.className = 'skin-left';
+      const sw = document.createElement('span');
+      sw.className = 'skin-swatch';
+      const [c1, c2] = item.preview.split(',');
+      sw.style.background = `linear-gradient(135deg, ${c1} 52%, ${c2} 52%)`;
+
+      const info = document.createElement('div');
+      const nm = document.createElement('div');
+      nm.className = 'skin-name';
+      nm.textContent = zh ? item.zh : item.en;
+      const pr = document.createElement('div');
+      pr.className = 'skin-price';
+      pr.textContent = item.cost === 0 ? (zh ? '免费默认' : 'FREE') : `${item.cost} ${item.cur === 'gems' ? '💎' : '🪙'}`;
+      info.append(nm, pr);
+      left.append(sw, info);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = equipped ? 'skin-act active' : owned ? 'skin-act owned' : 'skin-act';
+      btn.textContent = equipped ? (zh ? '已装备' : 'EQUIPPED') : owned ? (zh ? '装备' : 'EQUIP') : (zh ? '购买' : 'BUY');
+      btn.addEventListener('click', () => {
+        const res = purchaseOrEquipSkin(this.locker, this.shopCat, item.id);
+        if (!res.ok) {
+          this.showShopToast(zh ? '余额不足，可用上方货币兑换！' : 'Not enough balance — use Exchange above!');
+          return;
+        }
+        this.showShopToast(res.action === 'bought' ? (zh ? `已解锁并装备：${item.zh}` : `Unlocked & equipped ${item.en}!`) : (zh ? `已装备：${item.zh}` : `Equipped ${item.en}`));
+        this.callbacks.onCosmeticsChange?.();
+        this.renderShop();
+      });
+
+      card.append(left, btn);
+      this.el.shopGrid.appendChild(card);
+    }
   }
 
   bindSegmented(containerId, attr, onSelect) {
@@ -217,6 +374,8 @@ export class MatchHud {
     set('lbl-stat-tackles', zh ? '成功抢断' : 'TACKLES WON');
     set('lbl-shotmap', zh ? '射门分布图 (★ = 进球)' : 'MATCH SHOT MAP (★ = GOAL)');
     this.el.btnBackMenu.textContent = zh ? '返回设置' : 'CHANGE MATCH SETUP';
+    this.syncShopButtons();
+    if (!this.el.shopOverlay?.classList.contains('hidden')) this.renderShop();
   }
 
   syncSquadStamina(match) {
@@ -403,6 +562,14 @@ export class MatchHud {
         ? (zh ? '🏆 泛光灯杯赛总冠军' : '🏆 FLOODLIGHT CUP CHAMPIONS')
         : (zh ? '比赛结束' : 'CUP MATCH COMPLETE');
       this.el.btnRematch.textContent = zh ? '再来一局' : 'PLAY REMATCH';
+    }
+
+    this.syncShopButtons();
+    if (this.el.ftRewardPill) {
+      const rw = this.locker?.lastReward ?? { coins: 220, gems: 1, xp: 180, level: this.locker?.clubLevel ?? 1 };
+      this.el.ftRewardPill.textContent = zh
+        ? `LV.${rw.level} · +${rw.xp ?? 180} XP · +${rw.coins} 🪙${rw.gems > 0 ? ` · +${rw.gems} 💎` : ''}`
+        : `LV.${rw.level} · +${rw.xp ?? 180} XP · +${rw.coins} 🪙${rw.gems > 0 ? ` · +${rw.gems} 💎` : ''}`;
     }
 
     this.drawShotMap(match);

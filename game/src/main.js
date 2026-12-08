@@ -7,6 +7,7 @@ import { MatchHud } from './hud.js';
 import { InputController } from './input.js';
 import { MatchEngine, PHASE_TITLE } from './match.js';
 import { PitchRenderer } from './pitchRenderer.js';
+import { awardMatchRewards, getActiveCosmetics, getUpgradeBonuses, loadLockerState } from './shop.js';
 import { readShotParam, stageScreenshot } from './shots.js';
 
 const canvas = document.getElementById('pitch-canvas');
@@ -18,15 +19,25 @@ const camera = createBroadcastCamera();
 const audio = new StadiumAudio();
 const pitchRenderer = new PitchRenderer();
 const input = new InputController(canvas, camera);
+const locker = loadLockerState();
 const match = new MatchEngine(7);
+match.goalFx = getActiveCosmetics(locker).fx;
+match.homeBonuses = getUpgradeBonuses(locker);
 
 const hud = new MatchHud({
+  locker,
   onConfigChange(cfg) {
     match.configure(cfg);
     if (match.phase === PHASE_TITLE) {
       match.setupRoster();
     }
     hud.sync(match);
+  },
+  onCosmeticsChange() {
+    match.goalFx = getActiveCosmetics(locker).fx;
+    match.homeBonuses = getUpgradeBonuses(locker);
+    hud.sync(match);
+    renderFrame();
   },
   onStartMatch(cfg) {
     audio.unlock();
@@ -65,11 +76,15 @@ function handleMatchEvents(events) {
     else if (ev.type === 'goal') {
       audio.playWhistle(false);
       audio.playCrowdRoar(1.0);
+    } else if (ev.type === 'fulltime' && !match.rewardPaid) {
+      match.rewardPaid = true;
+      awardMatchRewards(locker, match);
     }
   }
 }
 
 function renderFrame() {
+  const cosmetics = getActiveCosmetics(locker);
   ctx.save();
   ctx.clearRect(0, 0, STAGE.width, STAGE.height);
 
@@ -82,9 +97,9 @@ function renderFrame() {
     ctx.translate(camera.shakeX, camera.shakeY);
   }
 
-  pitchRenderer.drawBackground(ctx, camera, match);
+  pitchRenderer.drawBackground(ctx, camera, match, cosmetics);
   pitchRenderer.drawGoalsBack(ctx, camera, match);
-  renderEntities(ctx, camera, match);
+  renderEntities(ctx, camera, match, cosmetics);
   pitchRenderer.drawGoalsFrontAndFloodlights(ctx, camera, match);
   ctx.restore();
 
@@ -96,11 +111,16 @@ function renderFrame() {
 // Check for deterministic screenshot mode (?shot=action|goal|title|fulltime)
 const { shot, seed } = readShotParam();
 if (shot) {
+  locker.equipped = { ball: 'classic', kit: 'club', stadium: 'night', fx: 'confetti' };
+  match.goalFx = getActiveCosmetics(locker).fx;
+  match.homeBonuses = { paceMult: 1, shotMult: 1, staminaDrainMult: 1, staminaRecMult: 1, passSpeedMult: 1 };
   stageScreenshot(shot, match, seed);
   hud.sync(match);
+  hud.syncShopButtons();
   renderFrame();
 } else {
   hud.sync(match);
+  hud.syncShopButtons();
   renderFrame();
 
   let lastTime = performance.now();
